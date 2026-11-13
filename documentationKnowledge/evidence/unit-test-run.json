@@ -1,0 +1,8 @@
+{
+  "startedAt": "2026-09-20T14:18:53.9420840+08:00",
+  "endedAt": "2026-09-20T14:18:54.8236736+08:00",
+  "command": "npm test",
+  "exitCode": 0,
+  "log": "unit-tests.log",
+  "sourceSnapshot": "source-snapshot.json"
+}

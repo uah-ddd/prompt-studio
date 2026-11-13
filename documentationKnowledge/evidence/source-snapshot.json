@@ -1,0 +1,102 @@
+{
+  "observedAt": "2026-09-20T14:18:52.9584652+08:00",
+  "timezone": "Asia/Shanghai",
+  "projectRoot": "C:\\Users\\JOJO\\Desktop\\agent工作区\\01_项目\\应用开发\\prompt-studio",
+  "revision": "No Git repository found; exact inspected state identified by SHA256",
+  "nodeVersion": "v24.13.0",
+  "npmVersion": "11.6.2",
+  "files": [
+    {
+      "path": "package.json",
+      "sha256": "7951BE37E0DD4B4067AC1CA4F74714B4F9E323F9E4EB7FFC0FCC61A27E8B1E30"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "E25DEA266992028E2BC5A5330F721083CB891723AE059D121A896142794619AD"
+    },
+    {
+      "path": "README.md",
+      "sha256": "E2347D7223B1FAEB8A7B09B18369D9C7EB36B032A25F4CF3F36D7055775A64F6"
+    },
+    {
+      "path": "index.html",
+      "sha256": "E16AD81F42DBBAADBF6CA48A70DF59791C0FCD1044CF1057EAE02130FA568D5C"
+    },
+    {
+      "path": ".gitignore",
+      "sha256": "E22AD060DB601457E1C7803059DC6D0E4BCBF1E24F4C98CDA4B491B9A10BBFFB"
+    },
+    {
+      "path": "src/block-workspace.css",
+      "sha256": "51BD375EC48825BFE91C1943412C4D599859750EEA9BFD61007E2C189E25043B"
+    },
+    {
+      "path": "src/BlockWorkspace.jsx",
+      "sha256": "6C4353194871AD26A7229F2D2E77AA5E5D7F36267E985041AAEB30C853F019F8"
+    },
+    {
+      "path": "src/entries.js",
+      "sha256": "4B9A3EA73C68872D0B2215B601698BF29939914D23017050A12BCBBABDC4ED69"
+    },
+    {
+      "path": "src/interactions.css",
+      "sha256": "3917EC5CA2B421093D8D69BE0DB443486862790C9247EE3B7284F56ECCD4277E"
+    },
+    {
+      "path": "src/knowledge.css",
+      "sha256": "31479F68C1B917D001A2E6C8C22B06205F35F83B41550C85BB246AFC4CAE75F3"
+    },
+    {
+      "path": "src/KnowledgePanel.jsx",
+      "sha256": "D6DAD22E876CBA75603A957897C187CD0BD829FFD5BA5030F55033F8C2AAFF43"
+    },
+    {
+      "path": "src/main.jsx",
+      "sha256": "827901151252A674A4A26254FDAA27DCFD04C631AB7DB991EB8DE1565CE07555"
+    },
+    {
+      "path": "src/model.js",
+      "sha256": "8E97133089E2C82AA3AFC392F31157568BDF8B5F26BDBBD66CB34C2C25E76E78"
+    },
+    {
+      "path": "src/project-documents.js",
+      "sha256": "7FB906B81C9934C4B50A56D836A55E40276B1EAC3E061A2989AA10393DA574F5"
+    },
+    {
+      "path": "src/recommendations.js",
+      "sha256": "9A297E6B55A76769893797BEB16A3CAEAB6FBE632164603C1848AB22D3AA8350"
+    },
+    {
+      "path": "src/style.css",
+      "sha256": "92DADDA1FC9F8E709CA54828E9A83CBC7B6588F05FA12F5A5AF6B0AA5E33F6EB"
+    },
+    {
+      "path": "tests/browser.mjs",
+      "sha256": "584DC8AF946BD3B6E5FA478A9B686B4ACC62903BBDEF7850F3AE519DC6B6DAD7"
+    },
+    {
+      "path": "tests/compiler.test.js",
+      "sha256": "E658C0D0AC0E82FC7E1B7DFB92D7848F04AD853684215B5BF30FBD4CC8407761"
+    },
+    {
+      "path": "tests/entries.mjs",
+      "sha256": "10CDC42D8435C9A7BB0961969168BDB457495A32702BB1F14915842C74DDC0FA"
+    },
+    {
+      "path": "tests/entries.test.js",
+      "sha256": "F5AC8287D07D66FD178DD627B4E56E1C41979D917548033AD368E7C7D0B95F9E"
+    },
+    {
+      "path": "tests/interactions.mjs",
+      "sha256": "0BC783E767F3A395B5497910D925546B053D2D19D3D746A3260CD53F386F73F8"
+    },
+    {
+      "path": "tests/knowledge.mjs",
+      "sha256": "2300F8299A0A1E21811316A982203839B8E79C66501B26189D6122A55034BAE4"
+    },
+    {
+      "path": "tests/recommendations.test.js",
+      "sha256": "713043D86C1066BFAA60AB5E19A047AB651E9ACE2FAF23E6FCBF975D33E56DD9"
+    }
+  ]
+}

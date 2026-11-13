@@ -1,0 +1,8 @@
+{
+  "startedAt": "2026-09-20T14:18:53.9432523+08:00",
+  "endedAt": "2026-09-20T14:18:59.2470011+08:00",
+  "command": "npm run build -- --outDir .checks/documentation-build-20260920",
+  "exitCode": 0,
+  "log": "build.log",
+  "sourceSnapshot": "source-snapshot.json"
+}

@@ -1,0 +1,27 @@
+{
+  "name": "prompt-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node --test tests/compiler.test.js tests/recommendations.test.js tests/entries.test.js",
+    "test:browser": "node tests/browser.mjs",
+    "test:interactions": "node tests/interactions.mjs",
+    "test:knowledge": "node tests/knowledge.mjs",
+    "test:entries": "node tests/entries.mjs"
+  },
+  "dependencies": {
+    "@xyflow/react": "^12.10.1",
+    "lucide-react": "^0.577.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.55.1",
+    "vite": "^7.1.7"
+  }
+}
