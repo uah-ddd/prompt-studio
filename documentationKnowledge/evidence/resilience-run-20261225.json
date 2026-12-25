@@ -1,0 +1,124 @@
+{
+  "recordedAt": "2026-12-25T16:56:00.022410+08:00",
+  "nodeVersion": "v24.11.0",
+  "unitTests": {
+    "total": 26,
+    "passed": 26
+  },
+  "exitCodes": {
+    "unit": 0,
+    "build": 0,
+    "optimize": 0,
+    "browser": 0,
+    "interactions": 0,
+    "knowledge": 0,
+    "entries": 0,
+    "resilience": 0
+  },
+  "files": [
+    {
+      "path": "package.json",
+      "sha256": "A5E59F25DF2B54143936C664AE7CFB434BA863A9E17F37EB1CD62B6ABAEFA71E"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "E25DEA266992028E2BC5A5330F721083CB891723AE059D121A896142794619AD"
+    },
+    {
+      "path": "README.md",
+      "sha256": "BF92076A4559D72E1D106FEB9E657CEEE68E3DF9C81F4CAA23D2E945333F42C7"
+    },
+    {
+      "path": "index.html",
+      "sha256": "E16AD81F42DBBAADBF6CA48A70DF59791C0FCD1044CF1057EAE02130FA568D5C"
+    },
+    {
+      "path": ".gitignore",
+      "sha256": "E22AD060DB601457E1C7803059DC6D0E4BCBF1E24F4C98CDA4B491B9A10BBFFB"
+    },
+    {
+      "path": "src/block-workspace.css",
+      "sha256": "51BD375EC48825BFE91C1943412C4D599859750EEA9BFD61007E2C189E25043B"
+    },
+    {
+      "path": "src/BlockWorkspace.jsx",
+      "sha256": "6C37D943A7CD40FE679F2DD28AB684160F6D1F0613611ECAF41E1639D99A888C"
+    },
+    {
+      "path": "src/entries.js",
+      "sha256": "4B9A3EA73C68872D0B2215B601698BF29939914D23017050A12BCBBABDC4ED69"
+    },
+    {
+      "path": "src/interactions.css",
+      "sha256": "643613DD776DE3A1875172F65E46129B26DEE3AF130B3E07A6D8CB835BC06546"
+    },
+    {
+      "path": "src/knowledge.css",
+      "sha256": "31479F68C1B917D001A2E6C8C22B06205F35F83B41550C85BB246AFC4CAE75F3"
+    },
+    {
+      "path": "src/KnowledgePanel.jsx",
+      "sha256": "D6DAD22E876CBA75603A957897C187CD0BD829FFD5BA5030F55033F8C2AAFF43"
+    },
+    {
+      "path": "src/main.jsx",
+      "sha256": "0EB7CEC15548382D412CA735751D9FB34577E830D85C48ACC9EE866E50E9137F"
+    },
+    {
+      "path": "src/model.js",
+      "sha256": "CE4222C22F8DEE7BB3C3037C9BCA26474C23E0D2EC3AB80D4934E3C73B64D043"
+    },
+    {
+      "path": "src/project-documents.js",
+      "sha256": "2FB164DE3AC0B3EE4C97382C7068319B26EC980E9F4EFFB4093E385CEB16012D"
+    },
+    {
+      "path": "src/recommendations.js",
+      "sha256": "9A297E6B55A76769893797BEB16A3CAEAB6FBE632164603C1848AB22D3AA8350"
+    },
+    {
+      "path": "src/storage.js",
+      "sha256": "C827C59C1F7B0B572E30885747A217A1656ECEDF8358C011466068F9BF8BEB29"
+    },
+    {
+      "path": "src/style.css",
+      "sha256": "92DADDA1FC9F8E709CA54828E9A83CBC7B6588F05FA12F5A5AF6B0AA5E33F6EB"
+    },
+    {
+      "path": "tests/browser.mjs",
+      "sha256": "584DC8AF946BD3B6E5FA478A9B686B4ACC62903BBDEF7850F3AE519DC6B6DAD7"
+    },
+    {
+      "path": "tests/compiler.test.js",
+      "sha256": "E658C0D0AC0E82FC7E1B7DFB92D7848F04AD853684215B5BF30FBD4CC8407761"
+    },
+    {
+      "path": "tests/entries.mjs",
+      "sha256": "10CDC42D8435C9A7BB0961969168BDB457495A32702BB1F14915842C74DDC0FA"
+    },
+    {
+      "path": "tests/entries.test.js",
+      "sha256": "F5AC8287D07D66FD178DD627B4E56E1C41979D917548033AD368E7C7D0B95F9E"
+    },
+    {
+      "path": "tests/interactions.mjs",
+      "sha256": "0BC783E767F3A395B5497910D925546B053D2D19D3D746A3260CD53F386F73F8"
+    },
+    {
+      "path": "tests/knowledge.mjs",
+      "sha256": "2300F8299A0A1E21811316A982203839B8E79C66501B26189D6122A55034BAE4"
+    },
+    {
+      "path": "tests/recommendations.test.js",
+      "sha256": "713043D86C1066BFAA60AB5E19A047AB651E9ACE2FAF23E6FCBF975D33E56DD9"
+    },
+    {
+      "path": "tests/resilience.mjs",
+      "sha256": "6F92A19D7AD744195DA274CB88B85C3CE4E4C28902A4CDDF997DD019A5F1B2BD"
+    },
+    {
+      "path": "tests/storage.test.js",
+      "sha256": "68043A7B7D0C063343B12E3CFB581C896F7147D5583A0A9DB69A4A58872D9EAE"
+    }
+  ]
+}

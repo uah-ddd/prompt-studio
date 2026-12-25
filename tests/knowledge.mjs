@@ -90,7 +90,7 @@ try {
   await count(7);
   await page.getByLabel('打开模块建议', { exact: true }).click();
   assert.ok((await page.getByLabel('建议任务描述').inputValue()).includes('重构 React'));
-  await page.locator('input[type="file"]').setInputFiles(resolve('.checks/knowledge.workflow.json'));
+  await page.locator('input[type="file"][accept*="json"]').setInputFiles(resolve('.checks/knowledge.workflow.json'));
   await count(7);
   current = await state();
   assert.equal(current.nodes.filter((node) => node.data.document).length, 2);

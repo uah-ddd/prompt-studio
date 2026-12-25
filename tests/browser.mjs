@@ -102,7 +102,7 @@ try {
   await (await workflowDownload).saveAs(resolve('.checks/workflow.json'));
   await page.getByRole('button', { name: '关闭弹窗', exact: true }).click();
   await page.getByLabel('工作流名称').fill('临时名称');
-  await page.locator('input[type="file"]').setInputFiles(resolve('.checks/workflow.json'));
+  await page.locator('input[type="file"][accept*="json"]').setInputFiles(resolve('.checks/workflow.json'));
   await page.waitForFunction(() => document.querySelector('.project-name').value === '浏览器验证项目');
   report.checks.push('Markdown、JSON、剪贴板与工作流往返导入');
 

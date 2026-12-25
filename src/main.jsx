@@ -1,19 +1,29 @@
-import React, { createContext, useContext, useCallback, useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactFlow, ReactFlowProvider, Background, Controls, MiniMap, Handle, Position, addEdge, applyNodeChanges, applyEdgeChanges, useReactFlow } from '@xyflow/react';
-import { ArrowUpRight, BookOpen, Box, Braces, Check, ChevronDown, Clipboard, Code2, Download, FileText, FolderOpen, Globe2, GripVertical, Layers3, LayoutGrid, Link2, Maximize2, MoreHorizontal, MousePointer2, Plus, Redo2, Search, Settings2, Sparkles, Undo2, Upload, Workflow, X, Trash2, Copy, CircleHelp } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, BookOpen, Box, Braces, Check, ChevronDown, Clipboard, Code2, Download, FileText, FolderOpen, Globe2, GripVertical, Layers3, LayoutGrid, Link2, Maximize2, MoreHorizontal, MousePointer2, Plus, Redo2, Search, Settings2, Sparkles, Undo2, Upload, Workflow, X, Trash2, Copy, CircleHelp } from 'lucide-react';
 import '@xyflow/react/dist/style.css';
 import './style.css';
 import './interactions.css';
 import './knowledge.css';
-import { categories, templates, initialWorkspace, makeNode, orderedNodes, variableNames, defaultValue, compile, parseWorkspace, arrangeNodes, workspaceIssues } from './model.js';
+import { categories, templates, initialWorkspace, makeNode, orderedNodes, variableNames, resolveValues, capacityError, MAX_NODES, compile, parseWorkspace, arrangeNodes, workspaceIssues } from './model.js';
 import { acceptRecommendation, getRecommendations, recommendationPlacement } from './recommendations.js';
 import { DocumentSource, SuggestionPanel } from './KnowledgePanel.jsx';
 import { BlockWorkspace } from './BlockWorkspace.jsx';
 import { entriesFor, withEntries } from './entries.js';
+import { loadStored, listRecoveries } from './storage.js';
 import './block-workspace.css';
+import { ModuleStudio, ProjectScanButton } from './ModuleStudio.jsx';
+import { analysisSchema, analyzeProject, projectDocumentsFor } from './project-scan.js';
+import { readDirectoryHandle, readFileList } from './read-project.js';
+import { analyzeWithClaude, scanPath } from './local-service.js';
+import { briefOf, nodeKey } from './meta-prompt.js';
+import './module-studio.css';
 
 const storageKey = 'prompt-studio-workspace-v1';
+const libraryKey = 'prompt-studio-library-v1';
+const projectKey = 'prompt-studio-project-v1';
+const unwritable = '原始数据无法备份，为避免覆盖已暂停保存。请下载原始数据或释放浏览器空间后刷新。';
 const kindIcons = { basic: Box, knowledge: BookOpen, resource: Globe2, suggestion: Sparkles };
 const templateIcons = { role: Sparkles, task: MousePointer2, format: Braces, constraints: Settings2, project: FolderOpen, guide: BookOpen, docs: FileText, tool: Link2 };
 
@@ -40,11 +50,22 @@ function download(filename, content, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// 分析结果可以重新扫描得到，无法读取时直接忽略。
+function loadProject() {
+  try { return analysisSchema.parse(JSON.parse(localStorage.getItem(projectKey))); }
+  catch { return null; }
+}
+
 function App() {
-  const [workspace, setWorkspace] = useState(() => {
-    const saved = localStorage.getItem(storageKey);
-    return saved ? parseWorkspace(saved) : initialWorkspace();
-  });
+  const [stored] = useState(() => ({
+    workspace: loadStored(localStorage, storageKey, parseWorkspace, initialWorkspace),
+    library: loadStored(localStorage, libraryKey, (raw) => parseWorkspace(raw).nodes, () => []),
+  }));
+  const [recoveries, setRecoveries] = useState(() => [
+    ...listRecoveries(localStorage, [storageKey, libraryKey]),
+    ...[[storageKey, stored.workspace], [libraryKey, stored.library]].filter(([, item]) => !item.writable).map(([name]) => ({ name, raw: localStorage.getItem(name), original: true })),
+  ]);
+  const [workspace, setWorkspace] = useState(stored.workspace.value);
   const [selectedId, setSelectedId] = useState('role');
   const [focusedId, setFocusedId] = useState(null);
   const [tab, setTab] = useState('config');
@@ -55,6 +76,7 @@ function App() {
   const [format, setFormat] = useState('markdown');
   const [modal, setModal] = useState(null);
   const [toast, setToast] = useState('');
+  const notifyError = (message) => setToast({ message, error: true });
   const [saveError, setSaveError] = useState('');
   const [history, setHistory] = useState({ past: [], future: [] });
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -66,18 +88,24 @@ function App() {
   const [draft, setDraft] = useState({ title: '', kind: 'basic', key: '', value: '' });
   const [formError, setFormError] = useState('');
   const [libraryHidden, setLibraryHidden] = useState(false);
-  const [savedTemplates, setSavedTemplates] = useState(() => {
-    const saved = localStorage.getItem('prompt-studio-library-v1');
-    return saved ? parseWorkspace(saved).nodes : [];
-  });
+  const [savedTemplates, setSavedTemplates] = useState(stored.library.value);
+  const [project, setProject] = useState(loadProject);
+  const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState('');
+  const [claudeProgress, setClaudeProgress] = useState(null);
+  const claudeController = useRef(null);
+  const directoryInput = useRef(null);
   const fileInput = useRef(null);
   const dragSnapshot = useRef(null);
   const editGroup = useRef(null);
   const canvasRef = useRef(null);
   const { screenToFlowPosition, fitView } = useReactFlow();
+  const scannedDocuments = useMemo(() => project ? projectDocumentsFor(project) : [], [project]);
+  const documentTemplates = project ? scannedDocuments : templates.filter((template) => template.document);
   const selected = workspace.nodes.find((node) => node.id === selectedId);
   const focused = workspace.nodes.find((node) => node.id === focusedId);
   const names = variableNames(workspace.nodes);
+  const values = resolveValues(workspace);
   const issues = workspaceIssues(workspace);
   const suggestions = getRecommendations(workspace);
   const selectedNodes = workspace.nodes.filter((node) => node.selected);
@@ -87,9 +115,10 @@ function App() {
   try { output = compile(workspace, format); } catch (error) { outputError = error.message; }
 
   useEffect(() => {
+    if (!stored.workspace.writable) { setSaveError(unwritable); return; }
     try { localStorage.setItem(storageKey, JSON.stringify(workspace)); setSaveError(''); }
     catch (error) { setSaveError(`保存失败：${error.message}`); }
-  }, [workspace]);
+  }, [workspace, stored]);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(''), 3200);
@@ -113,10 +142,14 @@ function App() {
     return () => { document.removeEventListener('keydown', handler); previous?.focus(); };
   }, [modal]);
 
+  // 返回 false 表示超过数量上限，内容没有改变。
   const commit = useCallback((next, group = null) => {
+    const limit = capacityError(workspace, next);
+    if (limit) { notifyError(limit); return false; }
     if (!group || editGroup.current !== group) setHistory((current) => ({ past: [...current.past.slice(-49), workspace], future: [] }));
     editGroup.current = group;
     setWorkspace(next);
+    return true;
   }, [workspace]);
 
   function undo() {
@@ -138,13 +171,58 @@ function App() {
     const location = position ?? screenToFlowPosition({ x: bounds.x + bounds.width * 0.35, y: bounds.y + bounds.height * 0.4 });
     if (!position) while (workspace.nodes.some((node) => Math.abs(node.position.x - location.x) < 35 && Math.abs(node.position.y - location.y) < 35)) { location.x += 45; location.y += 45; }
     const saved = savedTemplates.find((node) => node.id === key);
-    const node = saved ? { ...structuredClone(saved), id: crypto.randomUUID(), position: location } : makeNode(key, location);
-    commit({ ...workspace, nodes: [...workspace.nodes.map((item) => ({ ...item, selected: false })), { ...node, selected: true }] });
+    const scanned = scannedDocuments.find((item) => item.key === key);
+    const node = scanned ? documentNode(scanned, location) : saved ? { ...structuredClone(saved), id: crypto.randomUUID(), position: location } : makeNode(key, location);
+    if (!commit({ ...workspace, nodes: [...workspace.nodes.map((item) => ({ ...item, selected: false })), { ...node, selected: true }] })) return;
     setSelectedId(node.id);
     setTab('config');
     setLibraryOpen(false);
     setInspectorOpen(true);
     setToast(`已添加「${node.data.title}」`);
+  }
+  function documentNode({ key, ...data }, position) {
+    return { id: crypto.randomUUID(), type: 'prompt', position, data: { ...structuredClone(data), templateKey: key } };
+  }
+  async function analyze(read) {
+    setScanning(true); setScanError('');
+    try {
+      const analysis = await read();
+      setProject(analysis); setLibraryScope('project');
+      try { localStorage.setItem(projectKey, JSON.stringify(analysis)); setToast(`已分析「${analysis.name}」，生成 ${analysis.modules.length + 1} 个文档模块`); }
+      catch { notifyError('项目分析完成，但浏览器空间不足，刷新后需要重新扫描。'); }
+    } catch (error) {
+      if (error.name !== 'AbortError') { const message = `项目分析失败：${error.message}`; setScanError(message); notifyError(message); }
+    } finally { setScanning(false); }
+  }
+  const analyzeFiles = ({ name, files, truncated }) => analyzeProject(name, files, truncated);
+  function scanWithClaude(path, goal) {
+    const controller = new AbortController();
+    claudeController.current = controller;
+    setClaudeProgress({ startedAt: Date.now(), count: 0, target: '' });
+    return analyze(async () => {
+      const { analysis } = await analyzeWithClaude({ path, goal, signal: controller.signal, onProgress: ({ tool, target }) => setClaudeProgress((current) => ({ ...current, count: current.count + (tool === 'start' ? 0 : 1), target })) });
+      return analysis;
+    }).finally(() => setClaudeProgress(null));
+  }
+  function scanProject() {
+    if (window.showDirectoryPicker) analyze(async () => analyzeFiles(await readDirectoryHandle(await window.showDirectoryPicker({ mode: 'read' }))));
+    else directoryInput.current.click();
+  }
+  function forgetProject() {
+    try { localStorage.removeItem(projectKey); setProject(null); setToast('已移除扫描结果，画布中的文档保持不变'); }
+    catch (error) { notifyError(`移除失败：${error.message}`); }
+  }
+  function updateBrief(patch) { commit({ ...workspace, brief: { ...briefOf(workspace), ...patch } }, `brief:${Object.keys(patch)[0]}`); }
+  function addDocuments(keys, patch) {
+    const present = new Set(workspace.nodes.map(nodeKey));
+    const left = workspace.nodes.length ? Math.min(...workspace.nodes.map((node) => node.position.x)) : 40;
+    const top = workspace.nodes.length ? Math.max(...workspace.nodes.map((node) => node.position.y)) + 155 : 70;
+    const added = documentTemplates.filter((item) => keys.includes(item.key) && !present.has(item.key)).map((item, index) => documentNode(item, { x: left + index * 260, y: top }));
+    commit({ ...workspace, nodes: [...workspace.nodes, ...added], ...(patch ? { brief: { ...briefOf(workspace), ...patch } } : {}) });
+  }
+  function applyIdea(idea) {
+    const brief = briefOf(workspace);
+    addDocuments(Object.keys(idea.relations), { name: brief.name.trim() ? brief.name : idea.patch.name, inputs: brief.inputs.trim() ? brief.inputs : idea.patch.inputs ?? '', outputs: brief.outputs.trim() ? brief.outputs : idea.patch.outputs ?? '', goal: brief.goal.trim() ? `${brief.goal.trimEnd()}\n\n${idea.patch.goal}` : idea.patch.goal, relations: { ...brief.relations, ...idea.relations } });
   }
   function updateData(patch) {
     commit({ ...workspace, nodes: workspace.nodes.map((node) => node.id === selectedId ? { ...node, data: { ...node.data, ...patch } } : node) }, `${selectedId}:${Object.keys(patch)[0]}`);
@@ -163,7 +241,7 @@ function App() {
   }
   function duplicateSelected() {
     const node = { ...structuredClone(selected), id: crypto.randomUUID(), selected: true, position: { x: selected.position.x + 40, y: selected.position.y + 240 } };
-    commit({ ...workspace, nodes: [...workspace.nodes.map((item) => ({ ...item, selected: false })), node] });
+    if (!commit({ ...workspace, nodes: [...workspace.nodes.map((item) => ({ ...item, selected: false })), node] })) return;
     setSelectedId(node.id);
   }
   function validConnection(connection) {
@@ -185,15 +263,17 @@ function App() {
     event.target.value = '';
   }
   async function copyOutput() {
-    await navigator.clipboard.writeText(output);
-    setToast('Prompt 已复制到剪贴板');
+    try { await navigator.clipboard.writeText(output); setToast('Prompt 已复制到剪贴板'); }
+    catch { notifyError('复制失败，浏览器未允许访问剪贴板。可以在「导出 Prompt」中下载文件。'); }
   }
-  const allTemplates = [...templates, ...savedTemplates.map((node) => ({ ...node.data, key: node.id, custom: true }))];
+  const allTemplates = [...templates.filter((template) => !project || !template.document), ...scannedDocuments, ...savedTemplates.map((node) => ({ ...node.data, key: node.id, custom: true }))];
   const visibleTemplates = allTemplates.filter((template) => (libraryScope === 'project' ? !!template.document : !template.document) && (libraryScope === 'project' || category === 'all' || template.kind === category) && `${template.title}${template.description}${template.document?.references.join(' ') ?? ''}`.toLowerCase().includes(search.trim().toLowerCase()));
 
   function applySuggestion(key) {
-    const next = acceptRecommendation(workspace, key);
-    commit(next);
+    let next;
+    try { next = acceptRecommendation(workspace, key); }
+    catch (error) { notifyError(error.message); return; }
+    if (!commit(next)) return;
     setSelectedId(next.nodes.at(-1).id);
     setModal(null);
     setTab('suggestions'); setInspectorOpen(true); setLibraryOpen(false);
@@ -223,17 +303,28 @@ function App() {
     download(`${workspace.name || 'prompt'}.workflow.json`, JSON.stringify(parseWorkspace(JSON.stringify(workspace)), null, 2), 'application/json');
     setToast('工作流文件已导出');
   }
+  function writeLibrary(nodes) {
+    if (!stored.library.writable) { notifyError(unwritable); return false; }
+    if (nodes.length > MAX_NODES && nodes.length > savedTemplates.length) { notifyError(`模块库最多保存 ${MAX_NODES} 个模块，请先移除不需要的模块。`); return false; }
+    try { localStorage.setItem(libraryKey, JSON.stringify({ version: 1, name: '我的模块', nodes, edges: [], values: {} })); return true; }
+    catch (error) { notifyError(`模块库保存失败：${error.message}`); return false; }
+  }
+  function removeRecovery(name) {
+    if (!window.confirm('删除后无法恢复这份原始数据。确定删除备份吗？')) return;
+    try { localStorage.removeItem(name); setRecoveries(recoveries.filter((item) => item.name !== name)); }
+    catch (error) { notifyError(`删除备份失败：${error.message}`); }
+  }
   function saveModule() {
     const node = { ...structuredClone(selected), id: crypto.randomUUID() };
     const allContent = entriesFor(selected).map((entry) => entry.content).join('\n');
-    node.data.variables = Object.fromEntries(variableNames([{ data: { content: allContent } }]).map((key) => [key, workspace.values[key] ?? defaultValue(workspace.nodes, key)]));
+    node.data.variables = resolveValues(workspace, variableNames([{ data: { content: allContent } }]));
     const next = [...savedTemplates, node];
-    localStorage.setItem('prompt-studio-library-v1', JSON.stringify({ version: 1, name: '我的模块', nodes: next, edges: [], values: {} }));
+    if (!writeLibrary(next)) return;
     setSavedTemplates(next); setMenu(null); setToast('已保存到模块库');
   }
   function removeTemplate(id) {
     const next = savedTemplates.filter((node) => node.id !== id);
-    localStorage.setItem('prompt-studio-library-v1', JSON.stringify({ version: 1, name: '我的模块', nodes: next, edges: [], values: {} }));
+    if (!writeLibrary(next)) return;
     setSavedTemplates(next); setToast('已移除保存的模块');
   }
   function locateIssue(issue) {
@@ -249,7 +340,7 @@ function App() {
     if (!draft.title.trim()) { setFormError('请填写模块名称'); return; }
     const node = makeNode('constraints', screenToFlowPosition({ x: canvasRef.current.getBoundingClientRect().x + 100, y: canvasRef.current.getBoundingClientRect().y + 170 }));
     node.data = { title: draft.title.trim(), kind: draft.kind, description: '自定义提示词模块', content: '', usage: '', source: '', variables: {} };
-    commit({ ...workspace, nodes: [...workspace.nodes.map((item) => ({ ...item, selected: false })), { ...node, selected: true }] });
+    if (!commit({ ...workspace, nodes: [...workspace.nodes.map((item) => ({ ...item, selected: false })), { ...node, selected: true }] })) return;
     setSelectedId(node.id); setTab('config'); setInspectorOpen(true); setLibraryOpen(false); setModal(null);
     setTimeout(() => document.querySelector('#prompt-content')?.focus(), 50);
   }
@@ -259,7 +350,7 @@ function App() {
     if (!node) throw new Error('请选择需要插入变量的模块。');
     const content = `{{${draft.key}}}`;
     const data = node.data.entries ? withEntries(node.data, [...entriesFor(node), { id: crypto.randomUUID(), title: draft.key, content, enabled: true }]) : { ...node.data, content: `${node.data.content}${node.data.content ? '\n' : ''}${content}` };
-    commit({ ...workspace, nodes: workspace.nodes.map((item) => item.id === node.id ? { ...item, data } : item), values: { ...workspace.values, [draft.key]: names.includes(draft.key) ? (workspace.values[draft.key] ?? defaultValue(workspace.nodes, draft.key)) : draft.value } });
+    commit({ ...workspace, nodes: workspace.nodes.map((item) => item.id === node.id ? { ...item, data } : item), values: { ...workspace.values, [draft.key]: names.includes(draft.key) ? values[draft.key] : draft.value } });
     setModal(null); setToast('变量已插入正文');
   }
   useEffect(() => {
@@ -299,8 +390,9 @@ function App() {
       </header>
       <div className="projectbar">
         <div className="project-heading"><span className="project-icon"><Workflow size={22} /></span><div><input className="project-name" aria-label="工作流名称" value={workspace.name} onChange={(event) => commit({ ...workspace, name: event.target.value }, 'workspace-name')} /><div className="project-subtitle">把想法连接起来，让每一次提问更有方向。</div></div></div>
-        <div className="project-actions"><span className={`save-status ${saveError ? 'error' : ''}`}><span />{saveError || '已自动保存'}</span><button className="button quiet" onClick={() => { setFocusedId(null); setTab('preview'); setInspectorOpen(true); }}><Code2 size={16} />预览</button><button className="button primary" onClick={() => setModal({ type: 'export' })}><Download size={16} />导出 Prompt<ChevronDown size={13} /></button></div>
+        <div className="project-actions"><span className={`save-status ${saveError ? 'error' : ''}`}><span />{saveError || '已自动保存'}</span><button className="button quiet" onClick={() => { setFocusedId(null); setTab('preview'); setInspectorOpen(true); }}><Code2 size={16} />预览</button><button className="button quiet" onClick={() => setModal({ type: 'develop' })}><Sparkles size={16} />开发新模块</button><button className="button primary" onClick={() => setModal({ type: 'export' })}><Download size={16} />导出 Prompt<ChevronDown size={13} /></button></div>
       </div>
+      {recoveries.length > 0 && <section className="recovery-banner" aria-label="数据恢复提示">{recoveries.map((item) => <div key={item.name}><AlertTriangle size={15} /><span>{item.name.startsWith(libraryKey) ? '保存的模块库' : '上次的工作流'}无法读取，{item.original ? '原始数据仍在原位置，自动保存已暂停。' : '已使用默认内容启动，原始数据保留在备份中。'}</span><button onClick={() => download(`${item.name}.txt`, item.raw, 'text/plain')}>下载原始数据</button>{!item.original && <button onClick={() => removeRecovery(item.name)}>删除备份</button>}</div>)}</section>}
       {focused && <BlockWorkspace key={focused.id} node={focused} workspace={workspace} onData={updateFocused} onValue={(key, value) => commit({ ...workspace, values: { ...workspace.values, [key]: value } }, `value:${key}`)} onBack={leaveFocus} onSelectNode={focusModule} onUndo={undo} onRedo={redo} canUndo={!!history.past.length} canRedo={!!history.future.length} />}
       <div className="editor-layout" style={focused ? { display: 'none' } : undefined}>
         <aside className={`library ${libraryOpen ? 'mobile-open' : ''} ${libraryHidden ? 'library-hidden' : ''}`}>
@@ -308,7 +400,7 @@ function App() {
           <p className="panel-description">拖入画布，组合你的专属 Prompt</p>
           <label className="search-box"><Search size={16} /><input placeholder="搜索模块…" aria-label="搜索模块" value={search} onChange={(event) => setSearch(event.target.value)} />{search && <button aria-label="清除搜索" onClick={() => setSearch('')}><X size={13} /></button>}</label>
           <div className="library-sources" role="group" aria-label="模块来源"><button aria-pressed={libraryScope === 'general'} className={libraryScope === 'general' ? 'active' : ''} onClick={() => setLibraryScope('general')}>通用模块</button><button aria-pressed={libraryScope === 'project'} className={libraryScope === 'project' ? 'active' : ''} onClick={() => setLibraryScope('project')}><BookOpen size={12} />项目文档</button></div>
-          {libraryScope === 'general' ? <div className="category-tabs">{[['all', '全部'], ['basic', '基础'], ['knowledge', '知识'], ['resource', '资源'], ['suggestion', '建议']].map(([value, label]) => <button key={value} className={category === value ? 'active' : ''} onClick={() => setCategory(value)}>{label}</button>)}</div> : <div className="project-library-header"><strong>Prompt Studio</strong><p>编辑器自身的项目文档，作为提示词模块加入流程。</p><div className="project-files">{templates.filter((item) => item.document).length} DOCUMENT BLOCKS</div></div>}
+          {libraryScope === 'general' ? <div className="category-tabs">{[['all', '全部'], ['basic', '基础'], ['knowledge', '知识'], ['resource', '资源'], ['suggestion', '建议']].map(([value, label]) => <button key={value} className={category === value ? 'active' : ''} onClick={() => setCategory(value)}>{label}</button>)}</div> : <div className="project-library-header"><strong>{project?.name ?? 'Prompt Studio'}</strong><p>{project ? '由本地扫描生成，拖入画布组织成新模块的背景资料。' : '编辑器自身的示例文档。扫描你的项目后，这里会显示它的模块文档。'}</p><div className="library-scan"><ProjectScanButton project={project} scanning={scanning} onScan={scanProject} />{project && <button className="button quiet" onClick={forgetProject}>移除</button>}</div><div className="project-files">{documentTemplates.length} DOCUMENT BLOCKS</div></div>}
           <div className="template-list">
             {Object.entries(categories).map(([kind, details]) => {
               const items = visibleTemplates.filter((template) => template.kind === kind);
@@ -362,15 +454,15 @@ function App() {
               <label className="field-label usage-label"><span><BookOpen size={14} />使用说明</span><textarea rows="4" value={selected.data.usage} onChange={(event) => updateData({ usage: event.target.value })} /></label>
               <div className="divider" />
               <div className="variable-heading"><span><Braces size={15} />模块变量</span><span>{variableNames([selected]).length}</span></div>
-              {variableNames([selected]).map((key) => <label key={key} className="field-label variable-field"><code>{key}</code><input value={workspace.values[key] ?? defaultValue(workspace.nodes, key)} onChange={(event) => commit({ ...workspace, values: { ...workspace.values, [key]: event.target.value } }, `value:${key}`)} placeholder="填写变量值" /></label>)}
+              {variableNames([selected]).map((key) => <label key={key} className="field-label variable-field"><code>{key}</code><input value={values[key]} onChange={(event) => commit({ ...workspace, values: { ...workspace.values, [key]: event.target.value } }, `value:${key}`)} placeholder="填写变量值" /></label>)}
               {!variableNames([selected]).length && <p className="field-hint">在正文中添加变量即可在这里填写。</p>}
               <div className="divider" /><div className="variable-heading"><span><Link2 size={15} />模块连接</span></div>
               <div className="connection-list">{workspace.edges.filter((edge) => edge.source === selected.id || edge.target === selected.id).map((edge) => <div className="connection-row" key={edge.id}><span>{edge.target === selected.id ? '来自' : '前往'}</span><button onClick={() => selectModule(edge.target === selected.id ? edge.source : edge.target)}>{workspace.nodes.find((node) => node.id === (edge.target === selected.id ? edge.source : edge.target))?.data.title || '未命名模块'}</button><button className="icon-button" aria-label={`删除连接${edge.id}`} onClick={() => commit({ ...workspace, edges: workspace.edges.filter((item) => item.id !== edge.id) })}><X size={13} /></button></div>)}</div>
-              <div className="connection-add"><select aria-label="连接到模块" value={connectTarget} onChange={(event) => setConnectTarget(event.target.value)}><option value="">选择后续模块</option>{workspace.nodes.filter((node) => validConnection({ source: selected.id, target: node.id })).map((node) => <option key={node.id} value={node.id}>{node.data.title || '未命名模块'}</option>)}</select><button className="button secondary" disabled={!connectTarget || !validConnection({ source: selected.id, target: connectTarget })} onClick={() => { commit({ ...workspace, edges: addEdge({ source: selected.id, target: connectTarget }, workspace.edges) }); setConnectTarget(''); setToast('模块已连接'); }}>连接</button></div>
+              <div className="connection-add"><select aria-label="连接到模块" value={connectTarget} onChange={(event) => setConnectTarget(event.target.value)}><option value="">选择后续模块</option>{workspace.nodes.filter((node) => validConnection({ source: selected.id, target: node.id })).map((node) => <option key={node.id} value={node.id}>{node.data.title || '未命名模块'}</option>)}</select><button className="button secondary" disabled={!connectTarget || !validConnection({ source: selected.id, target: connectTarget })} onClick={() => { if (!commit({ ...workspace, edges: addEdge({ source: selected.id, target: connectTarget }, workspace.edges) })) return; setConnectTarget(''); setToast('模块已连接'); }}>连接</button></div>
               <button className="save-module-button" onClick={saveModule}><BookOpen size={14} />保存到模块库</button>
               <div className="config-note"><span className="note-dot" /><span>修改会自动保存，并同步到 Prompt 预览。</span></div>
             </> : <div className="inspector-empty"><Settings2 size={30} /><h3>选择一个模块</h3><p>点击画布上的模块，编辑提示词和使用说明。</p></div>)}
-            {tab === 'variables' && <><div className="section-intro"><Braces size={22} /><h2>工作流变量</h2><p>同名变量共享一个值，导出时自动填入每个模块。</p></div>{names.map((key) => <div key={key}><label className="field-label variable-field"><code>{key}</code><input data-variable={key} aria-invalid={!(workspace.values[key] ?? defaultValue(workspace.nodes, key)).trim()} value={workspace.values[key] ?? defaultValue(workspace.nodes, key)} onChange={(event) => commit({ ...workspace, values: { ...workspace.values, [key]: event.target.value } }, `value:${key}`)} /></label><div className="variable-references">{workspace.nodes.filter((node) => variableNames([node]).includes(key)).map((node) => <button key={node.id} onClick={() => selectModule(node.id)}>{node.data.title || '未命名模块'}<ArrowUpRight size={10} /></button>)}</div></div>)}{!names.length && <div className="variable-empty"><Braces size={25} /><p>当前模块没有变量。</p><span>选择模块，在提示词内容下方点击「插入变量」。</span></div>}</>}
+            {tab === 'variables' && <><div className="section-intro"><Braces size={22} /><h2>工作流变量</h2><p>同名变量共享一个值，导出时自动填入每个模块。</p></div>{names.map((key) => <div key={key}><label className="field-label variable-field"><code>{key}</code><input data-variable={key} aria-invalid={!values[key].trim()} value={values[key]} onChange={(event) => commit({ ...workspace, values: { ...workspace.values, [key]: event.target.value } }, `value:${key}`)} /></label><div className="variable-references">{workspace.nodes.filter((node) => variableNames([node]).includes(key)).map((node) => <button key={node.id} onClick={() => selectModule(node.id)}>{node.data.title || '未命名模块'}<ArrowUpRight size={10} /></button>)}</div></div>)}{!names.length && <div className="variable-empty"><Braces size={25} /><p>当前模块没有变量。</p><span>选择模块，在提示词内容下方点击「插入变量」。</span></div>}</>}
             {tab === 'preview' && <><div className="section-intro"><Code2 size={22} /><h2>Prompt 预览</h2><p>按照连接关系排列。并行模块按照加入顺序组合。</p></div><FormatControl format={format} setFormat={setFormat} />{outputError ? <p className="error-box">{outputError}</p> : <pre className="preview-output">{output}</pre>}<button className="button primary full-width" disabled={!!outputError} onClick={copyOutput}><Clipboard size={15} />复制 Prompt</button></>}
           </div>
           {tab === 'config' && selected && <div className="inspector-footer"><button className="button quiet" onClick={duplicateSelected}><Copy size={14} />复制模块</button><button className="icon-button delete-button" aria-label="删除模块" onClick={removeSelected}><Trash2 size={16} /></button></div>}
@@ -378,12 +470,14 @@ function App() {
       </div>
     </main>
     <input ref={fileInput} type="file" accept=".json,application/json" className="hidden" onChange={importFile} />
+    <input ref={directoryInput} data-project-directory type="file" webkitdirectory="" multiple className="hidden" onChange={(event) => { const files = [...event.target.files]; event.target.value = ''; if (files.length) analyze(async () => analyzeFiles(await readFileList(files))); }} />
     {menu && <><div className="menu-dismiss" onClick={() => setMenu(null)} /><div className="node-menu" role="menu" style={{ left: menu.x, top: menu.y }} onKeyDown={(event) => { const buttons = [...event.currentTarget.querySelectorAll('button')]; const index = buttons.indexOf(document.activeElement); if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); buttons[(index + (event.key === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length].focus(); } if (event.key === 'Tab') setMenu(null); }}><span>模块操作</span><button role="menuitem" autoFocus onClick={() => { selectModule(menu.id); document.querySelector('#prompt-content')?.focus(); }}><Settings2 size={14} />编辑模块</button><button role="menuitem" onClick={() => { duplicateSelected(); setMenu(null); }}><Copy size={14} />复制模块<kbd>Ctrl D</kbd></button><button role="menuitem" onClick={saveModule}><BookOpen size={14} />保存到模块库</button><button role="menuitem" className="danger-action" onClick={() => { removeSelected(); setMenu(null); }}><Trash2 size={14} />删除模块<kbd>Delete</kbd></button></div></>}
-    {toast && <div className="toast" role="status"><Check size={17} />{toast}</div>}
-    {modal && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setModal(null); }}><section className={`modal ${modal.type === 'export' ? 'export-modal' : ''}`} role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-heading"><div><span className="eyebrow">PROMPT STUDIO</span><h2 id="modal-title">{modal.type === 'document' ? modal.template.title : { export: '让你的 Prompt 开始工作', help: '从模块到完整 Prompt', error: '文件导入失败', custom: '创建自定义模块', variable: '插入变量', canvas: '画布设置', workspace: '工作流管理', check: '导出检查' }[modal.type]}</h2></div><button className="icon-button" aria-label="关闭弹窗" onClick={() => setModal(null)}><X size={20} /></button></div>
+    {toast && <div className={`toast ${toast.error ? 'toast-error' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.error ? <AlertTriangle size={17} /> : <Check size={17} />}{toast.message ?? toast}</div>}
+    {modal && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setModal(null); }}><section className={`modal ${{ export: 'export-modal', develop: 'studio-modal' }[modal.type] ?? ''}`} role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-heading"><div><span className="eyebrow">PROMPT STUDIO</span><h2 id="modal-title">{modal.type === 'document' ? modal.template.title : { develop: '开发新模块', export: '让你的 Prompt 开始工作', help: '从模块到完整 Prompt', error: '文件导入失败', custom: '创建自定义模块', variable: '插入变量', canvas: '画布设置', workspace: '工作流管理', check: '导出检查' }[modal.type]}</h2></div><button className="icon-button" aria-label="关闭弹窗" onClick={() => setModal(null)}><X size={20} /></button></div>
       {modal.type === 'document' && <>{modal.template.document && <DocumentSource document={modal.template.document} />}<p className="document-usage"><strong>使用说明：</strong>{modal.template.usage}</p><pre className="document-preview">{modal.template.content}</pre>{modal.recommendation && <p className="document-usage">加入位置：{recommendationPlacement(workspace, modal.template.key)}</p>}<div className="document-preview-actions"><button className="button quiet" onClick={() => setModal(null)}>返回编辑器</button><button className="button primary" onClick={() => { if (modal.recommendation) applySuggestion(modal.template.key); else { addModule(modal.template.key); setModal(null); } }}><Plus size={15} />{modal.recommendation ? '采纳并连接' : '添加到画布'}</button></div></>}
+      {modal.type === 'develop' && <ModuleStudio workspace={workspace} project={project} documents={documentTemplates} scanning={scanning} scanError={scanError} progress={claudeProgress} onScan={scanProject} onScanPath={(path) => analyze(() => scanPath(path))} onClaude={scanWithClaude} onCancel={() => claudeController.current.abort()} onBrief={updateBrief} onAddDocuments={(keys) => addDocuments(keys)} onRemoveNode={(id) => commit({ ...workspace, nodes: workspace.nodes.filter((node) => node.id !== id), edges: workspace.edges.filter((edge) => edge.source !== id && edge.target !== id) })} onApplyIdea={applyIdea} onDownload={(text) => download(`${briefOf(workspace).name.trim().replace(/[\\/:*?"<>|]/g, '-') || 'module'}.prompt.md`, text, 'text/markdown')} />}
       {modal.type === 'custom' && <form onSubmit={(event) => { event.preventDefault(); createCustom(); }}><p className="modal-description">创建属于项目的提示词模块，填写完成后可以保存到模块库反复使用。</p><label className="field-label">自定义模块名称<input autoFocus value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder="例如：代码审阅规范" /></label><label className="field-label">模块类型<select value={draft.kind} onChange={(event) => setDraft({ ...draft, kind: event.target.value })}>{Object.entries(categories).map(([key, value]) => <option value={key} key={key}>{value.label}</option>)}</select></label>{formError && <p role="alert" className="error-box">{formError}</p>}<button className="button primary full-width" type="submit"><Plus size={15} />创建模块</button></form>}
-      {modal.type === 'variable' && <form onSubmit={(event) => { event.preventDefault(); insertVariable(); }}><p className="modal-description">变量会插入提示词正文末尾。同名变量沿用工作流中的已有数值。</p><label className="field-label">变量名称<input value={draft.key} onChange={(event) => setDraft({ ...draft, key: event.target.value })} placeholder="例如：project_name" list="existing-variables" /></label><datalist id="existing-variables">{names.map((key) => <option key={key} value={key} />)}</datalist><label className="field-label">变量值<input disabled={names.includes(draft.key)} value={names.includes(draft.key) ? workspace.values[draft.key] ?? defaultValue(workspace.nodes, draft.key) : draft.value} onChange={(event) => setDraft({ ...draft, value: event.target.value })} /></label>{formError && <p role="alert" className="error-box">{formError}</p>}<button className="button primary full-width" type="submit">插入正文</button></form>}
+      {modal.type === 'variable' && <form onSubmit={(event) => { event.preventDefault(); insertVariable(); }}><p className="modal-description">变量会插入提示词正文末尾。同名变量沿用工作流中的已有数值。</p><label className="field-label">变量名称<input value={draft.key} onChange={(event) => setDraft({ ...draft, key: event.target.value })} placeholder="例如：project_name" list="existing-variables" /></label><datalist id="existing-variables">{names.map((key) => <option key={key} value={key} />)}</datalist><label className="field-label">变量值<input disabled={names.includes(draft.key)} value={names.includes(draft.key) ? values[draft.key] : draft.value} onChange={(event) => setDraft({ ...draft, value: event.target.value })} /></label>{formError && <p role="alert" className="error-box">{formError}</p>}<button className="button primary full-width" type="submit">插入正文</button></form>}
       {modal.type === 'canvas' && <div className="settings-list"><div><section><strong>自动排列</strong><p>根据连接顺序排列模块，保留提示词内容与连接。</p></section><button className="button secondary" disabled={!workspace.nodes.length} onClick={() => { commit({ ...workspace, nodes: arrangeNodes(workspace.nodes, workspace.edges) }); setModal(null); setTimeout(() => fitView({ padding: 0.2, duration: 250 }), 60); }}>排列模块</button></div><div><section><strong>画布操作</strong><p>选择平移画布或拖动鼠标框选模块。</p></section><select aria-label="画布操作模式" value={canvasMode} onChange={(event) => setCanvasMode(event.target.value)}><option value="pan">平移画布</option><option value="select">框选模块</option></select></div><div><section><strong>小地图</strong><p>显示画布中的全部模块位置。</p></section><button className={`toggle ${showMinimap ? 'on' : ''}`} role="switch" aria-label="显示小地图" aria-checked={showMinimap} onClick={() => setShowMinimap(!showMinimap)}><span /></button></div></div>}
       {modal.type === 'workspace' && <div className="workspace-options"><button onClick={saveWorkflow}><Download size={20} /><span><strong>保存工作流文件</strong><small>保存模块、连接、变量与位置</small></span><ArrowUpRight size={16} /></button><button onClick={() => { setModal(null); fileInput.current.click(); }}><Upload size={20} /><span><strong>导入工作流文件</strong><small>导入后可通过撤销恢复当前内容</small></span><ArrowUpRight size={16} /></button><button onClick={() => { commit({ version: 1, name: '未命名工作流', nodes: [], edges: [], values: {} }); setSelectedId(null); setModal(null); setInspectorOpen(false); setToast('已创建空白工作流，可通过撤销恢复'); }}><Plus size={20} /><span><strong>新建空白工作流</strong><small>从空白画布开始设计</small></span><ArrowUpRight size={16} /></button></div>}
       {(modal.type === 'check' || (modal.type === 'export' && issues.length > 0)) && <div className="issue-list">{issues.length ? <><p>点击检查项，前往对应位置补充内容。</p>{issues.map((issue, index) => <button key={index} onClick={() => locateIssue(issue)}><span>{index + 1}</span>{issue.message}<ArrowUpRight size={14} /></button>)}</> : <div className="check-success"><Check size={25} /><h3>全部内容已准备就绪</h3><p>{workspace.nodes.length} 个模块，{names.length} 个变量。</p><button className="button primary" onClick={() => setModal({ type: 'export' })}>前往导出</button></div>}</div>}

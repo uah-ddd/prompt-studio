@@ -31,7 +31,10 @@ const nodeSchema = z.object({
     if (contentFromEntries(data.entries) !== data.content) context.addIssue({ code: 'custom', message: '词条内容与模块正文不一致' });
   }),
 });
-export const workspaceSchema = z.object({ version: z.literal(1), name: z.string(), nodes: z.array(nodeSchema).max(200), edges: z.array(z.object({ id: z.string(), source: z.string(), target: z.string() })).max(1000), values: z.record(z.string(), z.string()), intent: z.string().optional() });
+export const MAX_NODES = 200;
+export const MAX_EDGES = 1000;
+const briefSchema = z.object({ name: z.string(), goal: z.string(), inputs: z.string(), outputs: z.string(), constraints: z.string(), style: z.enum(['plan', 'spec', 'tdd', 'lean', 'explore']), styleNotes: z.string(), agent: z.enum(['claude', 'codex', 'generic']), relations: z.record(z.string(), z.enum(['reference', 'upstream', 'downstream', 'modify'])), includeOthers: z.boolean() });
+export const workspaceSchema = z.object({ version: z.literal(1), name: z.string(), nodes: z.array(nodeSchema).max(MAX_NODES), edges: z.array(z.object({ id: z.string(), source: z.string(), target: z.string() })).max(MAX_EDGES), values: z.record(z.string(), z.string()), intent: z.string().optional(), brief: briefSchema.optional() });
 
 export function makeNode(key, position, id = crypto.randomUUID()) {
   const { key: templateKey, ...data } = templates.find((template) => template.key === key);
@@ -76,10 +79,23 @@ export function defaultValue(nodes, key) {
   return nodes.find((node) => Object.hasOwn(node.data.variables, key))?.data.variables[key] ?? '';
 }
 
+// 所有界面与导出共用的变量取值：工作流数值优先，其次为连接顺序中第一个模块默认值。
+export function resolveValues(workspace, names = variableNames(workspace.nodes)) {
+  const nodes = orderedNodes(workspace.nodes, workspace.edges);
+  return Object.fromEntries(names.map((key) => [key, Object.hasOwn(workspace.values, key) ? workspace.values[key] : defaultValue(nodes, key)]));
+}
+
+// 仅阻止继续增加；已有内容的编辑与删除不受影响。
+export function capacityError(current, next) {
+  if (next.nodes.length > MAX_NODES && next.nodes.length > current.nodes.length) return `每个工作流最多包含 ${MAX_NODES} 个模块，请先删除不需要的模块。`;
+  if (next.edges.length > MAX_EDGES && next.edges.length > current.edges.length) return `每个工作流最多包含 ${MAX_EDGES} 条连接，请先删除不需要的连接。`;
+  return '';
+}
+
 export function compile(workspace, format = 'markdown') {
   if (!workspace.name.trim()) throw new Error('请填写工作流名称。');
   const nodes = orderedNodes(workspace.nodes, workspace.edges);
-  const values = Object.fromEntries(variableNames(nodes).map((key) => [key, workspace.values[key] ?? defaultValue(nodes, key)]));
+  const values = resolveValues(workspace, variableNames(nodes));
   const missing = Object.keys(values).filter((key) => !values[key].trim());
   if (missing.length) throw new Error(`请填写变量：${missing.join('、')}`);
   if (!nodes.length) throw new Error('请添加至少一个模块。');
@@ -120,8 +136,8 @@ export function workspaceIssues(workspace) {
     if (!node.data.content.trim()) issues.push({ nodeId: node.id, field: 'content', message: `「${node.data.title || '未命名模块'}」需要填写提示词正文` });
     if (node.data.source && !z.url({ protocol: /^https?$/ }).safeParse(node.data.source).success) issues.push({ nodeId: node.id, field: 'source', message: `「${node.data.title || '未命名模块'}」的资源地址无效` });
   }
-  for (const key of variableNames(workspace.nodes)) {
-    if (!(workspace.values[key] ?? defaultValue(workspace.nodes, key)).trim()) issues.push({ field: 'variable', key, message: `请填写变量 ${key}` });
+  for (const [key, value] of Object.entries(resolveValues(workspace))) {
+    if (!value.trim()) issues.push({ field: 'variable', key, message: `请填写变量 ${key}` });
   }
   return issues;
 }

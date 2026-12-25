@@ -1,0 +1,194 @@
+{
+  "recordedAt": "2026-12-25T17:33:17.343594+08:00",
+  "nodeVersion": "v24.11.0",
+  "claudeCliVersion": "2.1.354",
+  "unitTests": {
+    "tests": 36,
+    "pass": 36,
+    "fail": 0
+  },
+  "exitCodes": {
+    "unit": 0,
+    "build": 0,
+    "optimize": 0,
+    "browser": 0,
+    "interactions": 0,
+    "knowledge": 0,
+    "entries": 0,
+    "resilience": 0,
+    "develop": 0
+  },
+  "realCliRun": {
+    "seconds": 137.8,
+    "costUsd": 1.03,
+    "modules": 19,
+    "ideas": 5,
+    "dropped": 0
+  },
+  "files": [
+    {
+      "path": "package.json",
+      "sha256": "76DFDD454B18CB4E73512050BF07B0D4CEBA5F029209F8E147A90846B876A105"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "E25DEA266992028E2BC5A5330F721083CB891723AE059D121A896142794619AD"
+    },
+    {
+      "path": "README.md",
+      "sha256": "D93BEC3BA6446214164FB673D6C469F5E98D956DECB375F3948F9016E320A934"
+    },
+    {
+      "path": "index.html",
+      "sha256": "E16AD81F42DBBAADBF6CA48A70DF59791C0FCD1044CF1057EAE02130FA568D5C"
+    },
+    {
+      "path": "vite.config.js",
+      "sha256": "C37B6A2DEEEC6A036A8DBDFBD38E894B83442D309B13F0788E11199DB590516D"
+    },
+    {
+      "path": "server/claude-cli.js",
+      "sha256": "D839A5D3353CFD24FE16CB98A748DFFC0104E86ED11F5BA3643B236F5D6DFF91"
+    },
+    {
+      "path": "server/local-api.js",
+      "sha256": "5438D33C57966102E41E8317E5BC9FD65DA5D1F1B7FBF8E0C5DFAF06ABE55B8F"
+    },
+    {
+      "path": "server/scan-directory.js",
+      "sha256": "35659963C951E52CD2E65564B30177C7E4A6729704AC8E47F4B4CF24C76ADE63"
+    },
+    {
+      "path": "src/block-workspace.css",
+      "sha256": "51BD375EC48825BFE91C1943412C4D599859750EEA9BFD61007E2C189E25043B"
+    },
+    {
+      "path": "src/BlockWorkspace.jsx",
+      "sha256": "6C37D943A7CD40FE679F2DD28AB684160F6D1F0613611ECAF41E1639D99A888C"
+    },
+    {
+      "path": "src/claude-analysis.js",
+      "sha256": "AA8DE0EAA607948E04D8E0612C99063FF9D9DB012D54968DBE393D4991F72F57"
+    },
+    {
+      "path": "src/entries.js",
+      "sha256": "4B9A3EA73C68872D0B2215B601698BF29939914D23017050A12BCBBABDC4ED69"
+    },
+    {
+      "path": "src/inspirations.js",
+      "sha256": "2298184F5B1BB2761B7185ED231FF02E93BBE312BE6BC38B940ACF01ED432199"
+    },
+    {
+      "path": "src/interactions.css",
+      "sha256": "643613DD776DE3A1875172F65E46129B26DEE3AF130B3E07A6D8CB835BC06546"
+    },
+    {
+      "path": "src/knowledge.css",
+      "sha256": "31479F68C1B917D001A2E6C8C22B06205F35F83B41550C85BB246AFC4CAE75F3"
+    },
+    {
+      "path": "src/KnowledgePanel.jsx",
+      "sha256": "7A6DE8561AF650ADA3F638A06075FF430326227AD0F94C7FCECB40187164D042"
+    },
+    {
+      "path": "src/local-service.js",
+      "sha256": "851EB6424CDA4998A235E5E8047C106828662E0E84C7F682CA9ECAC426761B7A"
+    },
+    {
+      "path": "src/main.jsx",
+      "sha256": "61715354B2C2239079A7EFF97EC7818A1EF4BB080407AFC3C01155C9CD20B9BC"
+    },
+    {
+      "path": "src/meta-prompt.js",
+      "sha256": "364ABD9512838264F527456773CA9A15A9B743D11E4081394BB0232B31E021B4"
+    },
+    {
+      "path": "src/model.js",
+      "sha256": "57A1026D8685293FF0B1724473E8ED8C2E688B3EA0EEF02B48CE11A5BCDA4E1C"
+    },
+    {
+      "path": "src/module-studio.css",
+      "sha256": "C3C0A0198FBB621FDFC9CFD53D1ECC6C2392536966F2E5EE43D1AF740E5173DB"
+    },
+    {
+      "path": "src/ModuleStudio.jsx",
+      "sha256": "6DA5C0A8146D5A58D6889B167ED512516C569B603567099C91D2F144243A2F5F"
+    },
+    {
+      "path": "src/project-documents.js",
+      "sha256": "7B60104019EE899417B2232CEC8490A11682E0C48EA4C239E9A9DF38F65F2761"
+    },
+    {
+      "path": "src/project-scan.js",
+      "sha256": "65E2533609F742CF7EEC1B74262DF250D83EA98EA543DFA34BC6AAF767673E5C"
+    },
+    {
+      "path": "src/read-project.js",
+      "sha256": "BC81B0445BF9776BB486B572BF867BDCC70BB594777BC33401B1EB2C8F0200E0"
+    },
+    {
+      "path": "src/recommendations.js",
+      "sha256": "9A297E6B55A76769893797BEB16A3CAEAB6FBE632164603C1848AB22D3AA8350"
+    },
+    {
+      "path": "src/storage.js",
+      "sha256": "C827C59C1F7B0B572E30885747A217A1656ECEDF8358C011466068F9BF8BEB29"
+    },
+    {
+      "path": "src/style.css",
+      "sha256": "92DADDA1FC9F8E709CA54828E9A83CBC7B6588F05FA12F5A5AF6B0AA5E33F6EB"
+    },
+    {
+      "path": "tests/browser.mjs",
+      "sha256": "B8B880D07E23BB45962FA054E2A3E9F52DBDEC0CC656E71C8C239B92BB360468"
+    },
+    {
+      "path": "tests/compiler.test.js",
+      "sha256": "E658C0D0AC0E82FC7E1B7DFB92D7848F04AD853684215B5BF30FBD4CC8407761"
+    },
+    {
+      "path": "tests/develop.mjs",
+      "sha256": "23CDBCF0B4703801203F43B7D030134E71456604D9FF1B09FB8A5332DA298B6B"
+    },
+    {
+      "path": "tests/entries.mjs",
+      "sha256": "603D964AD47518C8DBB764AE9293D7038F8CED4E06612D5E745FACC4BDDCE7EB"
+    },
+    {
+      "path": "tests/entries.test.js",
+      "sha256": "F5AC8287D07D66FD178DD627B4E56E1C41979D917548033AD368E7C7D0B95F9E"
+    },
+    {
+      "path": "tests/fixtures-claude.mjs",
+      "sha256": "24A0AA5D4F9DD0F200F5325BC34E045596472FAFB34EC513C092F6E501D0ED60"
+    },
+    {
+      "path": "tests/interactions.mjs",
+      "sha256": "45E03F09986E8125E7019CBF3A021208FAD9F71FE6387BC4BB246FC99E22E68A"
+    },
+    {
+      "path": "tests/knowledge.mjs",
+      "sha256": "A331B3FD34E74B6A4FD65A77AE01EFEDF33A55EE2BB0E944BBC001432CD45B00"
+    },
+    {
+      "path": "tests/local-api.test.js",
+      "sha256": "4C6C44A796682E0DC741B684952EC3EE8053CB456DEF90ADB001451D89B7435D"
+    },
+    {
+      "path": "tests/project-scan.test.js",
+      "sha256": "CB6D9BA6A50183546B0869BDC3394B87B03D63F5F6DB2490532BE3D7FB276048"
+    },
+    {
+      "path": "tests/recommendations.test.js",
+      "sha256": "713043D86C1066BFAA60AB5E19A047AB651E9ACE2FAF23E6FCBF975D33E56DD9"
+    },
+    {
+      "path": "tests/resilience.mjs",
+      "sha256": "6F92A19D7AD744195DA274CB88B85C3CE4E4C28902A4CDDF997DD019A5F1B2BD"
+    },
+    {
+      "path": "tests/storage.test.js",
+      "sha256": "68043A7B7D0C063343B12E3CFB581C896F7147D5583A0A9DB69A4A58872D9EAE"
+    }
+  ]
+}

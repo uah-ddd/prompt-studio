@@ -3,7 +3,7 @@ import { BookOpen, Sparkles, Plus, X, ArrowUpRight, Check } from 'lucide-react';
 import { getRecommendations, recommendationPlacement } from './recommendations.js';
 
 export function DocumentSource({ document }) {
-  return <div className="document-source"><span><BookOpen size={13} />{document.project} · {document.section}</span><p>项目内置文档 · 可编辑副本</p><div>{document.references.map((path) => <code key={path}>{path}</code>)}</div></div>;
+  return <div className="document-source"><span><BookOpen size={13} />{document.project} · {document.section}</span><p>项目文档 · 可编辑副本</p><div>{document.references.map((path) => <code key={path}>{path}</code>)}</div></div>;
 }
 
 export function SuggestionPanel({ workspace, dismissed, onDismiss, onRestore, onIntent, onPreview, onAccept }) {

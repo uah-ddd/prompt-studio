@@ -85,7 +85,7 @@ try {
   await page.getByLabel('编辑词条执行要求', { exact: true }).click();
   assert.equal(await page.getByLabel('词条内容', { exact: true }).inputValue(), '仅处理当前模块，保留 {{review_rule}}。');
   await page.getByRole('button', { name: '返回流程', exact: true }).click();
-  await page.locator('input[type="file"]').setInputFiles(resolve('.checks/entries.workflow.json'));
+  await page.locator('input[type="file"][accept*="json"]').setInputFiles(resolve('.checks/entries.workflow.json'));
   await page.locator('.react-flow__node[data-id="role"]').click();
   assert.equal(await page.getByLabel('启用词条执行要求', { exact: true }).isChecked(), false);
   checks.push('导出只包含启用词条，刷新与导入保留停用内容');

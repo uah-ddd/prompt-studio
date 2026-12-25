@@ -7,11 +7,13 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --test tests/compiler.test.js tests/recommendations.test.js tests/entries.test.js",
+    "test": "node --test tests/compiler.test.js tests/recommendations.test.js tests/entries.test.js tests/storage.test.js tests/project-scan.test.js tests/local-api.test.js",
     "test:browser": "node tests/browser.mjs",
     "test:interactions": "node tests/interactions.mjs",
     "test:knowledge": "node tests/knowledge.mjs",
-    "test:entries": "node tests/entries.mjs"
+    "test:entries": "node tests/entries.mjs",
+    "test:resilience": "node tests/resilience.mjs",
+    "test:develop": "node tests/develop.mjs"
   },
   "dependencies": {
     "@xyflow/react": "^12.10.1",

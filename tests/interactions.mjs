@@ -139,7 +139,7 @@ try {
   await mkdir('.checks', { recursive: true });
   await writeFile('.checks/invalid-import.json', JSON.stringify({ version: 999, name: '无效文件' }));
   const beforeInvalidImport = await state();
-  await page.locator('input[type="file"]').setInputFiles('.checks/invalid-import.json');
+  await page.locator('input[type="file"][accept*="json"]').setInputFiles('.checks/invalid-import.json');
   await page.getByRole('heading', { name: '文件导入失败' }).waitFor();
   assert.deepEqual(await state(), beforeInvalidImport);
   await page.getByLabel('关闭弹窗', { exact: true }).click();
