@@ -41,9 +41,21 @@ export function syncDocuments(workspace, previous, next, sameProject) {
   const after = new Map(next.map((item) => [item.key, item]));
   const scanned = (node) => node.data.document && nodeKey(node).startsWith('project:');
   if (!sameProject) return workspace.nodes.filter(scanned).reduce((current, node) => removeItem(current, node.id), workspace);
-  return { ...workspace, nodes: workspace.nodes.map((node) => {
+  const brief = briefOf(workspace);
+  const relations = { ...brief.relations };
+  const nodes = [];
+  for (const node of workspace.nodes) {
     const key = nodeKey(node);
     const edited = node.data.entries || !before.has(key) || node.data.content !== before.get(key).content;
-    return scanned(node) && after.has(key) && !edited ? { ...node, data: documentNode(after.get(key), node.position).data } : node;
-  }) };
+    if (!scanned(node) || edited) { nodes.push(node); continue; }
+    // 重新归类后名称可能改变，按包含的文件找到对应的新模块，保留用户的选择和关系。
+    const overlap = (item) => item.document.references.filter((path) => node.data.document.references.includes(path)).length;
+    const item = after.get(key) ?? next.filter((entry) => overlap(entry)).sort((a, b) => overlap(b) - overlap(a))[0];
+    if (!item) { nodes.push(node); continue; }
+    if (item.key !== key) { const relation = relations[key]; delete relations[key]; if (relation && !Object.hasOwn(relations, item.key)) relations[item.key] = relation; }
+    if (nodes.some((entry) => nodeKey(entry) === item.key)) continue;
+    nodes.push({ ...node, data: documentNode(item, node.position).data });
+  }
+  const kept = new Set(nodes.map((node) => node.id));
+  return { ...workspace, nodes, edges: workspace.edges.filter((edge) => kept.has(edge.source) && kept.has(edge.target)), ...(workspace.brief ? { brief: { ...brief, relations } } : {}) };
 }

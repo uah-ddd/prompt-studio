@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyzeProject, briefDocument, analysisSchema, projectDocumentsFor, exportedSymbols, moduleKey } from '../src/project-scan.js';
 import { getInspirations, relatedModules } from '../src/inspirations.js';
+import { groupLocally, targetCount, unitsOf } from '../src/module-groups.js';
 import { buildMetaPrompt, emptyBrief, promptStyles } from '../src/meta-prompt.js';
 import { initialWorkspace, parseWorkspace } from '../src/model.js';
 
@@ -50,9 +51,31 @@ test('接口保留签名，常用接口优先，参考模块只写入简介', ()
   const analysis = analyzeProject('p', [file('src/lib.js', Array.from({ length: 8 }, (_, index) => `export function f${index}() {}`).join('\n')), file('src/a.js', "import { f7 } from './lib.js';\nf7();")]);
   assert.equal(find(analysis, 'src/lib.js').symbols[0], 'f7()');
   const content = projectDocumentsFor(analysis).find((item) => item.title === 'src/lib.js').content;
-  assert.equal(briefDocument(content).match(/^- /gm).length, 4);
-  assert.ok(!briefDocument(content).includes('被使用'));
+  assert.ok(content.includes('接口：f7()'));
+  assert.ok(briefDocument(content).includes('- src/lib.js'));
+  assert.ok(!/接口|被使用/.test(briefDocument(content)));
   assert.equal(briefDocument('手写内容'), '手写内容');
+});
+test('文件归并为少量功能模块，每个文件只出现一次', () => {
+  const names = ['order-list', 'order-form', 'order-api', 'pay-form', 'pay-api', 'pay-log', 'user-api', 'user-form', 'user-list', 'app'];
+  const analysis = analyzeProject('p', [file('src/http.js', 'export const http = 1;'), ...names.map((name) => file(`src/${name}.js`, `import { http } from './http.js';${name.endsWith('form') ? `\nimport './${name.replace('form', 'api')}.js';` : ''}`))]);
+  const groups = groupLocally(analysis.modules);
+  assert.ok(groups.length <= targetCount(analysis.modules.length) + 1);
+  assert.deepEqual(groups.flatMap((group) => group.paths).sort(), analysis.modules.map((module) => module.path).sort());
+  assert.deepEqual(groupLocally(analysis.modules), groups);
+  const owner = (path) => groups.findIndex((group) => group.paths.includes(path));
+  assert.equal(owner('src/order-form.js'), owner('src/order-api.js'));
+  assert.notEqual(owner('src/order-form.js'), owner('src/pay-form.js'));
+});
+test('采用已有归类，汇总依赖，新文件进入未归类', () => {
+  const analysis = { ...analyzeProject('shop', shop), insights: { summary: '', modules: {}, cost: null, groups: [{ name: '交易', description: '订单与支付', paths: ['src/orders', 'src/payment', 'src/deleted'] }, { name: '网络', description: '', paths: ['src/shared'] }] } };
+  const units = unitsOf(analysis);
+  assert.deepEqual(units.map((unit) => unit.path), ['交易', '网络', '未归类']);
+  assert.deepEqual(units[0].dependsOn, ['网络']);
+  assert.deepEqual(units[1].usedBy, ['交易', '未归类']);
+  assert.deepEqual(units[2].files, ['src/users.ts']);
+  const content = projectDocumentsFor(analysis)[1].content;
+  for (const part of ['功能模块：交易', '模块说明：订单与支付', '- src/orders', '接口：createOrder()']) assert.ok(content.includes(part), part);
 });
 test('扫描文字不会变成变量，灵感基于实际依赖', () => {
   const analysis = analyzeProject('shop', shop);
@@ -92,7 +115,7 @@ test('元提示词包含需求、关系、风格与待确认信息', () => {
   workspace.nodes.push({ id: 'doc', type: 'prompt', position: { x: 0, y: 0 }, data: { ...data, templateKey: key } });
   workspace.brief = { ...emptyBrief, name: 'src/billing', goal: '计算账单', constraints: '- 不增加依赖', relations: { [key]: 'upstream' }, agent: 'codex', styleNotes: '注释使用中文' };
   const output = buildMetaPrompt(workspace);
-  for (const text of ['在 shop 中实现「src/billing」', '计算账单', `上游 · 提供输入：${data.title}`, 'AGENTS.md', '- 不增加依赖', '注释使用中文', '输入的来源与格式', '模块位置：']) assert.ok(output.includes(text), text);
+  for (const text of ['在 shop 中实现「src/billing」', '计算账单', `上游 · 提供输入：${data.title}`, 'AGENTS.md', '- 不增加依赖', '注释使用中文', '输入的来源与格式', '功能模块：']) assert.ok(output.includes(text), text);
   assert.ok(!output.includes('产品设计师'));
   const unnamed = (relation) => buildMetaPrompt({ ...workspace, brief: { ...workspace.brief, name: '', relations: { [key]: relation } } });
   assert.ok(unnamed('reference').includes('代码放在哪里'));

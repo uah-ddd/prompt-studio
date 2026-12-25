@@ -1,12 +1,10 @@
 import { moduleKey, overviewKey } from './project-scan.js';
 
-export const NODE_WIDTH = 176;
-export const NODE_HEIGHT = 56;
-export const COLUMN = 206;
-const ROW = 104;
+export const NODE_WIDTH = 232;
+export const NODE_HEIGHT = 104;
+export const COLUMN = 272;
+const ROW = 158;
 
-const folderOf = (path) => path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
-const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1);
 
 // 从没有调用方的入口开始计算最长依赖路径；遇到循环依赖时忽略回到路径上的那条边。
 function depths(modules) {
@@ -31,7 +29,7 @@ function depths(modules) {
   return depth;
 }
 
-export function buildGraph(analysis, columns = Math.max(3, Math.round(Math.sqrt(analysis.modules.length * 0.8)))) {
+export function buildGraph(analysis, columns = analysis.modules.length <= 6 ? 2 : 3) {
   const known = new Set(analysis.modules.map((module) => module.path));
   const edges = analysis.modules.flatMap((module) => module.dependsOn.filter((target) => known.has(target)).map((target) => ({ id: `${module.path}->${target}`, source: moduleKey(module.path), target: moduleKey(target) })));
   const linked = analysis.modules.filter((module) => module.dependsOn.some((path) => known.has(path)) || module.usedBy.some((path) => known.has(path)));
@@ -54,14 +52,8 @@ export function buildGraph(analysis, columns = Math.max(3, Math.round(Math.sqrt(
     row += 1;
   }
 
-  const counts = new Map();
-  for (const module of analysis.modules) counts.set(nameOf(module.path), (counts.get(nameOf(module.path)) ?? 0) + 1);
-  const folders = [...new Set(analysis.modules.map((module) => folderOf(module.path)))].sort();
-  const nodes = analysis.modules.map((module) => ({
-    key: moduleKey(module.path), path: module.path, folder: folderOf(module.path), group: folders.indexOf(folderOf(module.path)),
-    label: counts.get(nameOf(module.path)) > 1 ? module.path.split('/').slice(-2).join('/') : nameOf(module.path), position: position.get(module.path),
-  }));
-  return { nodes: [{ key: overviewKey, path: '', folder: '', group: -1, label: '项目概览', position: { x: 0, y: 0 } }, ...nodes], edges, folders };
+  const nodes = analysis.modules.map((module, index) => ({ key: moduleKey(module.path), path: module.path, group: index, label: module.path, summary: module.summary, count: module.files.length, position: position.get(module.path) }));
+  return { nodes: [{ key: overviewKey, path: '', group: -1, label: '项目概览', summary: '', count: 0, position: { x: (NODE_WIDTH - 176) / 2, y: 54 } }, ...nodes], edges };
 }
 
 export function neighbours(edges, key) {

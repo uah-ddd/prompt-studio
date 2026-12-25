@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { claudeInsights } from './claude-analysis.js';
+import { unitsOf } from './module-groups.js';
 
 // 项目分析：输入文件清单，输出模块清单与可加入流程的文档。纯函数，不访问浏览器或网络。
 export const IGNORED_DIRS = new Set(['node_modules', 'bower_components', 'vendor', 'dist', 'build', 'out', 'target', 'coverage', '__pycache__', 'venv', 'env', 'site-packages', 'obj', 'Pods', 'DerivedData']);
@@ -296,32 +297,32 @@ export const moduleKey = (path) => `project:module:${path}`;
 export function projectDocumentsFor(analysis) {
   const reference = (section, references) => ({ project: analysis.name, references, section });
   const usage = '由项目扫描整理，开发时以当前代码为准。';
-  const describe = (module) => analysis.insights && Object.hasOwn(analysis.insights.modules, module.path) ? analysis.insights.modules[module.path] : module.summary;
+  const units = unitsOf(analysis);
   const summary = analysis.insights?.summary || analysis.summary;
   const overview = {
-    key: overviewKey, kind: 'knowledge', title: `${analysis.name} · 项目概览`, description: summary || `${analysis.moduleCount} 个模块 · ${analysis.fileCount} 个文件`,
+    key: overviewKey, kind: 'knowledge', title: `${analysis.name} · 项目概览`, description: summary || `${units.length} 个功能模块 · ${analysis.fileCount} 个文件`,
     document: reference('项目概览', unique([...analysis.guides, 'README.md', 'package.json', 'go.mod', 'pyproject.toml', 'Cargo.toml'].filter((path) => analysis.rootFiles.includes(path)))),
     content: plain([
       `项目名称：${analysis.name}`, summary && `项目简介：${summary}`, analysis.stack.length && `技术栈：${listing(analysis.stack, 12)}`, analysis.commands.length && `可用命令：${listing(analysis.commands, 8)}`,
-      analysis.guides.length && `协作约定文件：${analysis.guides.join('、')}`, `主要模块：${listing(analysis.modules.map((module) => module.path), 20)}`,
+      analysis.guides.length && `协作约定文件：${analysis.guides.join('、')}`, `功能模块：\n${units.map((unit) => `- ${unit.path}${unit.summary ? `：${unit.summary}` : ''}`).join('\n')}`,
     ].filter(Boolean).join('\n')), usage, variables: {}, source: '',
   };
-  return [overview, ...analysis.modules.map((module) => ({
-    key: moduleKey(module.path), kind: 'knowledge', title: module.path === '.' ? '根目录' : module.path, description: describe(module) || `${module.symbols.length} 个导出 · 被 ${module.usedBy.length} 个模块使用`,
-    document: reference('模块文档', module.files.slice(0, 20)),
-    content: plain([
-      `模块位置：${module.path}`, describe(module) && `模块说明：${describe(module)}`, module.files.length > 1 && `包含文件：${listing(module.files.map(base), 12)}`,
-      module.symbols.length && `对外接口：\n${module.symbols.slice(0, 12).map((symbol) => `- ${symbol}`).join('\n')}${module.symbols.length > 12 ? `\n- 另有 ${module.symbols.length - 12} 项` : ''}`,
-      module.dependsOn.length && `依赖：${listing(module.dependsOn, 8)}`, module.usedBy.length && `被使用：${listing(module.usedBy, 8)}`, module.tests.length && `相关测试：${listing(module.tests, 5)}`,
-    ].filter(Boolean).join('\n')), usage, variables: {}, source: '',
-  }))];
+  return [overview, ...units.map((unit) => {
+    const perFile = Math.max(3, Math.floor(18 / unit.members.length));
+    return {
+      key: moduleKey(unit.path), kind: 'knowledge', title: unit.path, description: unit.summary || `包含 ${listing(unit.members.map((module) => base(module.path)), 4)}`,
+      document: reference('功能模块', unit.files),
+      content: plain([
+        `功能模块：${unit.path}`, unit.summary && `模块说明：${unit.summary}`,
+        unit.dependsOn.length && `依赖：${listing(unit.dependsOn, 8)}`, unit.usedBy.length && `被使用：${listing(unit.usedBy, 8)}`, unit.tests.length && `相关测试：${listing(unit.tests, 5)}`,
+        '包含文件：', ...unit.members.flatMap((module) => [`- ${module.path}${module.summary ? `：${clip(module.summary, 90)}` : ''}`, module.symbols.length && `  接口：${listing(module.symbols, perFile)}`]),
+      ].filter(Boolean).join('\n')), usage, variables: {}, source: '',
+    };
+  })];
 }
 
-// 「参考」模块只需要位置、说明和最常用的几个接口。
+// 「参考」模块只保留说明和文件清单，需要时由编程助手自行查看接口。
 export function briefDocument(content) {
-  const lines = content.split('\n');
-  if (!lines[0].startsWith('模块位置：')) return content;
-  const start = lines.findIndex((line) => line.startsWith('对外接口：'));
-  const symbols = start < 0 ? [] : lines.slice(start + 1).filter((line) => line.startsWith('- ')).slice(0, 4);
-  return [...lines.filter((line) => /^模块(位置|说明)：/.test(line)), ...(symbols.length ? ['主要接口：', ...symbols] : [])].join('\n');
+  if (!content.startsWith('功能模块：')) return content;
+  return content.split('\n').filter((line) => !/^( {2}接口|依赖|被使用|相关测试)：/.test(line)).join('\n');
 }

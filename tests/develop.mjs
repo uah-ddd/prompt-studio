@@ -125,7 +125,7 @@ try {
   await choose.click();
   await page.locator('.connect').getByRole('alert').filter({ hasText: '没有找到可分析的源代码文件' }).waitFor();
   await choose.click();
-  await page.locator('.project', { hasText: '3 个模块' }).waitFor();
+  await page.locator('.project', { hasText: '3 个功能模块' }).waitFor();
   await page.context().close();
   checks.push('目录句柄扫描、取消选择与空目录提示');
 
@@ -133,9 +133,16 @@ try {
   await page.getByLabel('项目路径', { exact: true }).fill(root);
   await button(page, '快速扫描').click();
   await node(page, 'src/orders').dragTo(slot(page, '上游'));
-  await button(page, '生成模块说明').click();
-  await page.getByText('模块说明已生成').waitFor();
-  assert.equal(await button(page, '生成模块说明').count(), 0);
+  await button(page, '智能归类').click();
+  await page.getByText('已按功能归类').waitFor();
+  assert.equal(await button(page, '智能归类').count(), 0);
+  assert.deepEqual(await page.locator('.graph-node:not(.overview) .graph-title strong').allTextContents(), ['交易流程', '基础能力']);
+  assert.equal(await slot(page, '上游').locator('.chip').textContent(), '交易流程');
+  await node(page, '交易流程').click();
+  assert.equal(await page.locator('.graph-details .file').count(), 2);
+  await page.locator('.graph-details .file', { hasText: 'src/orders' }).locator('summary').click();
+  await page.locator('.graph-details').getByText('createOrder()').waitFor();
+  await button(page, '关闭模块详情').click();
   assert.match(await page.locator('.composer-foot .count').textContent(), /填写需求/);
   const goal = page.getByLabel('开发目标', { exact: true });
   const recommend = button(page, '推荐相关模块');
@@ -154,19 +161,19 @@ try {
   await goal.fill('支持订阅');
   await recommend.click();
   const picks = page.getByRole('region', { name: '推荐模块', exact: true });
-  await picks.getByText('接收账单').waitFor();
+  await picks.getByText('复用请求').waitFor();
   assert.equal(await picks.locator('article').count(), 1);
   await picks.getByRole('button', { name: '全部加入', exact: true }).click();
-  assert.equal(await slot(page, '下游').locator('.chip').textContent(), 'src/payment');
+  assert.equal(await slot(page, '参考').locator('.chip').textContent(), '基础能力');
   const enriched = await preview(page);
-  for (const part of ['支持订阅', '上游 · 提供输入：src/orders', '下游 · 使用结果：src/payment', '模块说明：管理订单的创建', 'createOrder()']) assert.ok(enriched.includes(part), part);
+  for (const part of ['支持订阅', '上游 · 提供输入：交易流程', '模块说明：管理订单与支付', '- src/orders：管理订单的创建', 'createOrder()', '- src/shared：封装请求']) assert.ok(enriched.includes(part), part);
   assert.ok(!enriched.includes('src/shared/http.ts'));
   assert.match(await page.locator('.composer-foot .count').textContent(), /约 .* tokens/);
   await page.reload();
-  await node(page, 'src/orders').waitFor();
+  await node(page, '交易流程').waitFor();
   assert.equal(await preview(page), enriched);
   await page.context().close();
-  checks.push('生成模块说明、按需求推荐模块、取消与失败提示、token 估算');
+  checks.push('按功能归类、保留已选内容、按需求推荐模块、取消与失败提示、token 估算');
 
   page = await open(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('prompt-studio-workspace-v1', '{损坏'); } });
   await page.getByRole('region', { name: '数据恢复提示', exact: true }).waitFor();

@@ -1,0 +1,231 @@
+{
+  "recordedAt": "2026-12-25T18:23:42.905459+08:00",
+  "nodeVersion": "v24.11.0",
+  "claudeCliVersion": "2.1.354",
+  "unitTests": {
+    "tests": 45,
+    "pass": 45,
+    "fail": 0
+  },
+  "exitCodes": {
+    "unit": 0,
+    "build": 0,
+    "optimize": 0,
+    "browser": 0,
+    "interactions": 0,
+    "knowledge": 0,
+    "entries": 0,
+    "resilience": 0,
+    "develop": 0
+  },
+  "files": [
+    {
+      "path": "package.json",
+      "sha256": "652A0B69363AEBB5B01C7A6AF675D67EBBEC6150F2CA109517EBC94481631EC6"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "E25DEA266992028E2BC5A5330F721083CB891723AE059D121A896142794619AD"
+    },
+    {
+      "path": "README.md",
+      "sha256": "2B35F730C4E90ECF63091B3CCDE9677DDB501FB88E97B0E659A07DC01B061F11"
+    },
+    {
+      "path": "index.html",
+      "sha256": "936B305A1857F6EC047DDEC02000DD357AA0F0F18B279E5DE8E5D917B0D2DDE8"
+    },
+    {
+      "path": "vite.config.js",
+      "sha256": "C37B6A2DEEEC6A036A8DBDFBD38E894B83442D309B13F0788E11199DB590516D"
+    },
+    {
+      "path": "server/claude-cli.js",
+      "sha256": "E96DAFF69E759A632241CBB7FBF64D31B52B8416233D23C74F96F4D0F8C91944"
+    },
+    {
+      "path": "server/local-api.js",
+      "sha256": "4FC99C4C2F2BD3BB8DF9E46D4D7564C4E169675C0D446BCF86C9E1DF3F493260"
+    },
+    {
+      "path": "server/scan-directory.js",
+      "sha256": "35659963C951E52CD2E65564B30177C7E4A6729704AC8E47F4B4CF24C76ADE63"
+    },
+    {
+      "path": "src/block-workspace.css",
+      "sha256": "51BD375EC48825BFE91C1943412C4D599859750EEA9BFD61007E2C189E25043B"
+    },
+    {
+      "path": "src/BlockWorkspace.jsx",
+      "sha256": "6C37D943A7CD40FE679F2DD28AB684160F6D1F0613611ECAF41E1639D99A888C"
+    },
+    {
+      "path": "src/claude-analysis.js",
+      "sha256": "370D3C25D9C8738AB92ECA06C63B48714329F4899A8D4099E3B67C140F390C0F"
+    },
+    {
+      "path": "src/entries.js",
+      "sha256": "4B9A3EA73C68872D0B2215B601698BF29939914D23017050A12BCBBABDC4ED69"
+    },
+    {
+      "path": "src/FlowEditor.jsx",
+      "sha256": "723D7FADCCC69F0B76987131D89C504C124C46B81F857B5B094893F181046DC4"
+    },
+    {
+      "path": "src/inspirations.js",
+      "sha256": "B702C7FFA98C885488AB178AB46C0CDB178F0453F972C6F3F9B7C2C37E71FD62"
+    },
+    {
+      "path": "src/interactions.css",
+      "sha256": "47A7E01607A7AD03B5B209BF4EB7BF9E9BEBC4DFB7E22268BE46CB31C7CDE2D9"
+    },
+    {
+      "path": "src/knowledge-graph.js",
+      "sha256": "A0C2161CCECA1EEC9526702FEC9DE359137A91287FDBE9AB3625046EE838E618"
+    },
+    {
+      "path": "src/knowledge.css",
+      "sha256": "31479F68C1B917D001A2E6C8C22B06205F35F83B41550C85BB246AFC4CAE75F3"
+    },
+    {
+      "path": "src/KnowledgeGraph.jsx",
+      "sha256": "CE20785580CEDCF86B262DADAF69392292B01B92C468AC92F95D845B91A2EFC7"
+    },
+    {
+      "path": "src/KnowledgePanel.jsx",
+      "sha256": "7A6DE8561AF650ADA3F638A06075FF430326227AD0F94C7FCECB40187164D042"
+    },
+    {
+      "path": "src/local-service.js",
+      "sha256": "92AB0726EE23199760BBA4A17903AF3631C540C1E0056B16F083B4BD5DADCDDD"
+    },
+    {
+      "path": "src/main.jsx",
+      "sha256": "1A0D176ED950195B588E29E2F8782905C4CDF0A776F7B57884E3DCC8B5AFBC30"
+    },
+    {
+      "path": "src/meta-prompt.js",
+      "sha256": "FED478C4A059758DC2814682C1939C8C41D9817FD8313A840E26514F3EA4AC4C"
+    },
+    {
+      "path": "src/model.js",
+      "sha256": "57A1026D8685293FF0B1724473E8ED8C2E688B3EA0EEF02B48CE11A5BCDA4E1C"
+    },
+    {
+      "path": "src/module-groups.js",
+      "sha256": "BE2D4C5B0D3790751DDD98D13B683AA3A16E383AE42CFAE9B85C39CBF85089DD"
+    },
+    {
+      "path": "src/project-documents.js",
+      "sha256": "045220512826C08F0473C38061AC36303F53D0B04A8F9F94C32E08EF9F630C41"
+    },
+    {
+      "path": "src/project-scan.js",
+      "sha256": "C2109AAEAB0F90EFB0CD020E33716BEA003BD2D1956673FDF7E01E3E85A0D762"
+    },
+    {
+      "path": "src/ProjectConnect.jsx",
+      "sha256": "47BE483757D58DE15D9A3F5258AEE4701578FCF09967F106C5E4336E22F81F39"
+    },
+    {
+      "path": "src/prompt-items.js",
+      "sha256": "C4D05A39A1375A4A7130A176EFAE0BFDEC026061E8FFFD9B4B87F07E01ABA718"
+    },
+    {
+      "path": "src/PromptWorkspace.jsx",
+      "sha256": "4B6566AEFD3F54DAF51B8D353FE0420F30D88E0BAB0ECDAE30EAE2A6DFC6B06B"
+    },
+    {
+      "path": "src/read-project.js",
+      "sha256": "BC81B0445BF9776BB486B572BF867BDCC70BB594777BC33401B1EB2C8F0200E0"
+    },
+    {
+      "path": "src/recommendations.js",
+      "sha256": "9A297E6B55A76769893797BEB16A3CAEAB6FBE632164603C1848AB22D3AA8350"
+    },
+    {
+      "path": "src/storage.js",
+      "sha256": "C827C59C1F7B0B572E30885747A217A1656ECEDF8358C011466068F9BF8BEB29"
+    },
+    {
+      "path": "src/studio.css",
+      "sha256": "57A7E9EE5BE7A48487644C5C80132B89FC87F68DD1C88D2A2B4BD64B4FF4E839"
+    },
+    {
+      "path": "src/Studio.jsx",
+      "sha256": "B786692E49C2DF28C83A13798F518D5C64F255FA88220556E392D74833FD817F"
+    },
+    {
+      "path": "src/style.css",
+      "sha256": "92DADDA1FC9F8E709CA54828E9A83CBC7B6588F05FA12F5A5AF6B0AA5E33F6EB"
+    },
+    {
+      "path": "src/tokens.js",
+      "sha256": "0D3F9C4B70918BA57A3EF918E3C335AED771AE7152559585FDF89588B576C800"
+    },
+    {
+      "path": "src/use-project.jsx",
+      "sha256": "B93961308150FE6A50F455336306035A1CBAF19FBC3BB654F81EBFBA67776C89"
+    },
+    {
+      "path": "src/use-workspace.js",
+      "sha256": "2F256C24F2D8E0AF0E2B148A2429FCD94CEB94F8AFA2E169DEBA5F43F94F2821"
+    },
+    {
+      "path": "tests/browser.mjs",
+      "sha256": "95563DA984F2E10F52FD5CF38A457B11FC30BCEFE37248FEE1AF639ED0BD34A5"
+    },
+    {
+      "path": "tests/compiler.test.js",
+      "sha256": "E658C0D0AC0E82FC7E1B7DFB92D7848F04AD853684215B5BF30FBD4CC8407761"
+    },
+    {
+      "path": "tests/develop.mjs",
+      "sha256": "33C2744EE5807D69AD15265CEF0A1112A03AACC33610D885CBBCEDFB441F3904"
+    },
+    {
+      "path": "tests/entries.mjs",
+      "sha256": "FC2924B1C30CB0ED9E890FD105D6B9E5DDF5782595F18A59366B4086D5477B60"
+    },
+    {
+      "path": "tests/entries.test.js",
+      "sha256": "F5AC8287D07D66FD178DD627B4E56E1C41979D917548033AD368E7C7D0B95F9E"
+    },
+    {
+      "path": "tests/fixtures-claude.mjs",
+      "sha256": "CB76858948247563A4B1B46E5E15BDE8F5E88B61497F000079F015D7CF4974AA"
+    },
+    {
+      "path": "tests/interactions.mjs",
+      "sha256": "FE7E60241C68C9BABC5BCCC763581F1CE137D66189BF9214A47056489C3C8518"
+    },
+    {
+      "path": "tests/knowledge.mjs",
+      "sha256": "0A815E1D5045250E85281C432ABA6756717B678DA79AEF8869212E4362E4B5F3"
+    },
+    {
+      "path": "tests/local-api.test.js",
+      "sha256": "1E6C8F89545425CE619F27E8C2EAD99D5532A99991AD3F0CD914FB9D68631830"
+    },
+    {
+      "path": "tests/project-scan.test.js",
+      "sha256": "49F7D71644C5F5B0566FEA6EC4403EFAA01BF8619C799686254A5D3D8BA9AC61"
+    },
+    {
+      "path": "tests/recommendations.test.js",
+      "sha256": "713043D86C1066BFAA60AB5E19A047AB651E9ACE2FAF23E6FCBF975D33E56DD9"
+    },
+    {
+      "path": "tests/resilience.mjs",
+      "sha256": "D34C420F2EF88CEF12B185F14C499D96E57D7731B7015F4E7E6E59F53963C47E"
+    },
+    {
+      "path": "tests/storage.test.js",
+      "sha256": "68043A7B7D0C063343B12E3CFB581C896F7147D5583A0A9DB69A4A58872D9EAE"
+    },
+    {
+      "path": "tests/studio.test.js",
+      "sha256": "65B4D8CADDB2E4F83FF72126F57C06DE7EA46B8C5D7CE24F0E417D03EDF368AE"
+    }
+  ]
+}

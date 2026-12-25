@@ -5,7 +5,7 @@ import { addItems, applyIdea, itemsOf, relationOf, removeItem, syncDocuments } f
 import { buildMetaPrompt } from '../src/meta-prompt.js';
 import { parseWorkspace } from '../src/model.js';
 
-const project = (names, links) => ({ modules: names.map((path) => ({ path, dependsOn: links.filter(([from]) => from === path).map(([, to]) => to), usedBy: links.filter(([, to]) => to === path).map(([from]) => from) })) });
+const project = (names, links) => ({ modules: names.map((path) => ({ path, files: [path], dependsOn: links.filter(([from]) => from === path).map(([, to]) => to), usedBy: links.filter(([, to]) => to === path).map(([from]) => from) })) });
 const blank = () => ({ version: 1, name: '任务', nodes: [], edges: [], values: {} });
 const doc = (key, content = key) => ({ key, kind: 'knowledge', title: key, description: '', content, usage: '', variables: {}, source: '', document: { project: 'p', references: [], section: 's' } });
 const documents = [doc('project:module:a'), doc('project:module:b')];
@@ -22,9 +22,8 @@ test('图谱从入口到基础模块排列，循环依赖不会中断，节点�
   assert.deepEqual([...neighbours(chain.edges, 'project:module:b.js').uses], ['project:module:c.js']);
   assert.deepEqual([...neighbours(chain.edges, 'project:module:b.js').usedBy], ['project:module:a.js']);
 });
-test('同名文件显示上级目录，省略未收录模块的连线', () => {
+test('省略未收录模块的连线', () => {
   const graph = buildGraph(project(['x/index.js', 'y/index.js'], [['x/index.js', 'missing.js']]));
-  assert.deepEqual(graph.nodes.slice(1).map((node) => node.label), ['x/index.js', 'y/index.js']);
   assert.equal(graph.edges.length, 0);
 });
 test('拖入、改变关系与移出模块决定提示词内容', () => {
@@ -51,6 +50,11 @@ test('重新分析刷新未修改的文档，更换项目时移出旧文档', ()
   workspace.nodes[1].data.content = '手动修改';
   const next = [doc('project:module:a', '新内容'), doc('project:module:b', '新内容')];
   assert.deepEqual(syncDocuments(workspace, documents, next, true).nodes.map((node) => node.data.content), ['新内容', '手动修改']);
+  const files = (key, references) => ({ ...doc(key, key), document: { project: 'p', references, section: 's' } });
+  const old = [files('project:module:x', ['1.js', '2.js']), files('project:module:y', ['3.js'])];
+  const regrouped = syncDocuments(addItems(blank(), old, { 'project:module:x': 'modify', 'project:module:y': 'upstream' }), old, [files('project:module:交易', ['1.js', '2.js', '3.js'])], true);
+  assert.deepEqual(regrouped.nodes.map((node) => node.data.title), ['project:module:交易']);
+  assert.deepEqual(regrouped.brief.relations, { 'project:module:交易': 'modify' });
   const changed = syncDocuments(workspace, documents, next, false);
   assert.equal(changed.nodes.length, 0);
   assert.equal(changed.brief.goal, '目标');

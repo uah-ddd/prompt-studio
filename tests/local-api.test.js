@@ -8,6 +8,7 @@ import { createLocalApi, isLocalRequest } from '../server/local-api.js';
 import { claudeArguments, findClaude } from '../server/claude-cli.js';
 import { analysisSchema, projectDocumentsFor } from '../src/project-scan.js';
 import { claudePrompt, skeleton } from '../src/claude-analysis.js';
+import { unitsOf } from '../src/module-groups.js';
 
 process.env.CLAUDE_CLI_PATH = resolve('tests/fixtures-claude.mjs');
 
@@ -45,7 +46,7 @@ test('扫描路径并拒绝无效目录与跨站请求', () => withApi(async ({ 
   assert.equal((await post('scan', { path: root }, { origin: 'https://evil.example' })).status, 403);
 }));
 const ask = (analysis, task, goal = '') => ({ task, goal, project: analysis.name, modules: skeleton(analysis) });
-test('生成模块说明并忽略不存在的模块，只发送结构信息', () => withApi(async ({ root, post }) => {
+test('按功能归类并忽略不存在的模块，只发送结构信息', () => withApi(async ({ root, post }) => {
   await writeFile(join(root, 'src/orders/index.ts'), "export function createOrder(id: string) {\n  return 'SECRET_BODY';\n}");
   const { analysis } = await (await post('scan', { path: root })).json();
   const request = ask(analysis, 'describe');
@@ -53,10 +54,12 @@ test('生成模块说明并忽略不存在的模块，只发送结构信息', ()
   assert.ok(!claudePrompt(request).includes('SECRET_BODY'));
   const { cost, ...insights } = await (await post('claude', request)).json();
   assert.deepEqual(insights.modules, { 'src/orders': '管理订单的创建' });
+  assert.deepEqual(insights.groups, [{ name: '交易流程', description: '管理订单与支付', paths: ['src/orders'] }]);
+  assert.deepEqual(unitsOf({ ...analysis, insights: { ...insights, cost } }).map((unit) => unit.path), ['交易流程']);
   const described = { ...analysis, insights: { ...insights, cost } };
   assert.deepEqual(analysisSchema.parse(described), described);
   const documents = projectDocumentsFor(described);
-  assert.ok(documents[1].content.includes('模块说明：管理订单的创建'));
+  assert.ok(documents[1].content.includes('src/orders：管理订单的创建'));
   assert.ok(!documents.some((item) => item.content.includes('{{')));
 }));
 test('按需求推荐模块，需求为空时拒绝', () => withApi(async ({ root, post }) => {

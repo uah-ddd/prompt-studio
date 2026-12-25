@@ -77,7 +77,7 @@ function App() {
   const [formError, setFormError] = useState('');
   const [libraryHidden, setLibraryHidden] = useState(false);
   const [savedTemplates, setSavedTemplates] = useState(stored.library.value);
-  const { project, documents: scannedDocuments, scanning, picker, pick: scanProject, forget } = useProject({ onReady: (analysis) => { setLibraryScope('project'); setToast(`已分析「${analysis.name}」，生成 ${analysis.modules.length + 1} 个文档模块`); }, onError: notifyError });
+  const { project, documents: scannedDocuments, scanning, picker, pick: scanProject, forget } = useProject({ onReady: (analysis) => { setLibraryScope('project'); setToast(`已分析「${analysis.name}」`); }, onError: notifyError });
   const fileInput = useRef(null);
   const dragSnapshot = useRef(null);
   const editGroup = useRef(null);
