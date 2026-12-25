@@ -22,7 +22,7 @@ async function nodeCount(expected) {
 }
 
 try {
-  await page.goto(url);
+  await page.goto(`${url}/?view=flow`);
   await nodeCount(4);
   await page.getByLabel('工作流名称').fill('浏览器验证项目');
   await page.locator('.variable-field input').fill('测试产品');
@@ -154,7 +154,7 @@ try {
   report.checks.push('五种窗口尺寸与移动端模块操作');
 
   production = await preview({ preview: { host: '127.0.0.1', port: 0 } });
-  await page.goto(`http://127.0.0.1:${production.httpServer.address().port}`);
+  await page.goto(`http://127.0.0.1:${production.httpServer.address().port}/?view=flow`);
   await nodeCount(4);
   report.checks.push('生产构建页面加载');
   assert.deepEqual(errors, []);

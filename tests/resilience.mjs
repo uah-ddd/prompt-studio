@@ -27,7 +27,7 @@ async function open(seed, setup) {
   const page = await context.newPage();
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
-  await page.goto(url);
+  await page.goto(`${url}/?view=flow`);
   await page.locator('.topbar').waitFor();
   return page;
 }

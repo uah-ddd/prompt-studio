@@ -15,7 +15,7 @@ const count = (expected) => page.waitForFunction((value) => document.querySelect
 const state = () => page.evaluate(() => JSON.parse(localStorage.getItem('prompt-studio-workspace-v1')));
 
 try {
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`);
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=flow`);
   await count(4);
   await page.getByLabel('关闭模块库', { exact: true }).click();
   assert.equal(await page.locator('.library').isVisible(), false);

@@ -4,3 +4,5 @@
 .toast-error{border-color:#f0dfe3;color:#a85a6c}.toast.toast-error>svg{color:#c06a7e;flex-shrink:0}
 .recovery-banner{flex-shrink:0;max-height:160px;overflow-y:auto;background:#fff8ec;border-bottom:1px solid #f0e2c8;color:#80602c;font-size:12px}.recovery-banner>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 28px}.recovery-banner span{flex:1;min-width:200px}.recovery-banner svg{flex-shrink:0}.recovery-banner button{border:1px solid #e6d3ae;background:#fff;border-radius:6px;padding:5px 10px;color:#80602c;font-size:12px}
 @media(max-width:700px){.recovery-banner>div{padding:9px 15px}}
+.library-scan{display:flex;gap:6px;margin-top:9px}.library-scan .button{flex:1}
+.back-link{display:inline-flex;align-items:center;justify-content:center;gap:7px;text-decoration:none}

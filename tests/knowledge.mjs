@@ -17,7 +17,7 @@ const count = (expected) => page.waitForFunction((value) => document.querySelect
 const state = () => page.evaluate(() => JSON.parse(localStorage.getItem('prompt-studio-workspace-v1')));
 
 try {
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`);
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?view=flow`);
   await count(4);
   const dimensions = await page.locator('.prompt-node').evaluateAll((nodes) => nodes.map((node) => ({ width: node.offsetWidth, height: node.offsetHeight })));
   assert.ok(dimensions.every((size) => size.width === 196 && size.height <= 132));
