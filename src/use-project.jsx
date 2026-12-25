@@ -1,7 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { analysisSchema, analyzeProject, projectDocumentsFor } from './project-scan.js';
 import { readDirectoryHandle, readFileList } from './read-project.js';
-import { analyzeWithClaude, scanPath } from './local-service.js';
+import { askClaude, scanPath } from './local-service.js';
+import { skeleton } from './claude-analysis.js';
 
 const projectKey = 'prompt-studio-project-v1';
 
@@ -12,26 +13,32 @@ function loadProject() {
 }
 const analyzeFiles = ({ name, files, truncated }) => analyzeProject(name, files, truncated);
 
+export const sameProject = (a, b) => a.name === b.name && (!a.root || !b.root || a.root === b.root);
+
 export function useProject({ onReady, onError }) {
   const [project, setProject] = useState(loadProject);
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState('');
-  const [progress, setProgress] = useState(null);
+  const [task, setTask] = useState(null);
   const controller = useRef(null);
   const input = useRef(null);
   const latest = useRef({});
   latest.current = { onReady, onError, project };
   const documents = useMemo(() => project ? projectDocumentsFor(project) : [], [project]);
 
+  function apply(analysis, previous) {
+    setProject(analysis);
+    latest.current.onReady(analysis, previous);
+    try { localStorage.setItem(projectKey, JSON.stringify(analysis)); }
+    catch { latest.current.onError('项目分析完成，但浏览器空间不足，刷新后需要重新扫描。'); }
+  }
   async function analyze(read) {
     setScanning(true); setError('');
     try {
-      const analysis = await read();
       const previous = latest.current.project;
-      setProject(analysis);
-      latest.current.onReady(analysis, previous);
-      try { localStorage.setItem(projectKey, JSON.stringify(analysis)); }
-      catch { latest.current.onError('项目分析完成，但浏览器空间不足，刷新后需要重新扫描。'); }
+      const scanned = await read();
+      // 同一项目重新扫描时沿用已有的模块说明，避免重复消耗 token。
+      apply(previous?.insights && sameProject(previous, scanned) ? { ...scanned, insights: previous.insights } : scanned, previous);
     } catch (failure) {
       if (failure.name !== 'AbortError') { const message = `项目分析失败：${failure.message}`; setError(message); latest.current.onError(message); }
     } finally { setScanning(false); }
@@ -40,12 +47,21 @@ export function useProject({ onReady, onError }) {
     if (window.showDirectoryPicker) analyze(async () => analyzeFiles(await readDirectoryHandle(await window.showDirectoryPicker({ mode: 'read' }))));
     else input.current.click();
   }
-  function scanWithClaude(path, goal) {
+  async function ask(kind, goal = '') {
+    const current = project;
     controller.current = new AbortController();
-    setProgress({ startedAt: Date.now(), count: 0, target: '' });
-    return analyze(async () => (await analyzeWithClaude({ path, goal, signal: controller.current.signal, onProgress: ({ tool, target }) => setProgress((current) => ({ ...current, count: current.count + (tool === 'start' ? 0 : 1), target })) })).analysis).finally(() => setProgress(null));
+    setTask(kind);
+    try { return await askClaude({ task: kind, project: current.name, goal, modules: skeleton(current) }, controller.current.signal); }
+    catch (failure) { if (failure.name !== 'AbortError') latest.current.onError(failure.message); return null; }
+    finally { setTask(null); }
   }
+  async function describe() {
+    const current = project;
+    const result = await ask('describe');
+    if (result) apply({ ...current, insights: { summary: result.summary, modules: result.modules, cost: result.cost } }, current);
+  }
+  const select = async (goal) => (await ask('select', goal))?.modules ?? null;
   function forget() { localStorage.removeItem(projectKey); setProject(null); }
   const picker = <input ref={input} data-project-directory type="file" webkitdirectory="" multiple style={{ display: 'none' }} onChange={(event) => { const files = [...event.target.files]; event.target.value = ''; if (files.length) analyze(async () => analyzeFiles(await readFileList(files))); }} />;
-  return { project, documents, scanning, error, progress, picker, pick, scanPath: (path) => analyze(() => scanPath(path)), scanWithClaude, cancel: () => controller.current?.abort(), forget };
+  return { project, documents, scanning, error, task, picker, pick, scanPath: (path) => analyze(() => scanPath(path)), describe, select, cancel: () => controller.current?.abort(), forget };
 }

@@ -34,38 +34,33 @@ export function claudeVersion(executable) {
   });
 }
 
-export function claudeArguments(schema, budget) {
-  return ['-p', '--output-format', 'stream-json', '--verbose', '--json-schema', JSON.stringify(schema), '--restricted', '--strict-mcp-config', '--tools', 'Read,Glob,Grep',
-    '--disallowedTools', 'Read(**/.env*)', 'Read(**/*.pem)', 'Read(**/*.key)', '--permission-mode', 'dontAsk', '--no-session-persistence', '--max-budget-usd', String(budget)];
+// 不启用任何工具：模型只能根据提示词回答，无法读取文件或执行命令。
+export function claudeArguments(schema, budget, model) {
+  return ['-p', '--output-format', 'json', '--json-schema', JSON.stringify(schema), '--restricted', '--strict-mcp-config', '--tools', '', '--system-prompt', '你为软件项目整理简洁、准确的模块资料。', '--model', model,
+    '--permission-mode', 'dontAsk', '--no-session-persistence', '--max-budget-usd', String(budget)];
 }
 
-export function runClaude({ executable, cwd, prompt, schema, budget = 5, timeout = 15 * 60_000, signal, onProgress = () => {} }) {
+export function runClaude({ executable, cwd, prompt, schema, budget = 0.5, model = process.env.PROMPT_STUDIO_MODEL || 'haiku', timeout = 3 * 60_000, signal }) {
   return new Promise((resolve, reject) => {
     const [program, prefix] = command(executable);
-    const child = spawn(program, [...prefix, ...claudeArguments(schema, budget)], { cwd, env: childEnvironment(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
-    let buffer = '';
+    const child = spawn(program, [...prefix, ...claudeArguments(schema, budget, model)], { cwd, env: childEnvironment(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    let output = '';
     let errors = '';
-    let result = null;
     let stopped = '';
     const stop = (reason) => { stopped ||= reason; child.kill(); };
     const timer = setTimeout(() => stop('分析超过时间上限，已停止。'), timeout);
     const abort = () => stop('已取消分析。');
     if (signal?.aborted) abort(); else signal?.addEventListener('abort', abort, { once: true });
-    const consume = (line) => {
-      let event;
-      try { event = JSON.parse(line); } catch { return; }
-      if (event.type === 'result') result = event;
-      if (event.type === 'assistant') for (const part of event.message?.content ?? []) if (part.type === 'tool_use') onProgress({ tool: part.name, target: part.input?.file_path ?? part.input?.pattern ?? '' });
-    };
     child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (chunk) => { buffer += chunk; const lines = buffer.split('\n'); buffer = lines.pop(); lines.forEach(consume); });
+    child.stdout.on('data', (chunk) => { output += chunk; });
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', (chunk) => { errors = `${errors}${chunk}`.slice(-2000); });
     child.stdin.on('error', () => {});
     child.on('error', (error) => { clearTimeout(timer); signal?.removeEventListener('abort', abort); reject(new Error(`无法启动 Claude Code：${error.message}`)); });
     child.on('close', (code) => {
       clearTimeout(timer); signal?.removeEventListener('abort', abort);
-      if (buffer.trim()) consume(buffer);
+      let result = null;
+      try { result = JSON.parse(output); } catch { /* 下方统一报告失败原因 */ }
       if (stopped) reject(new Error(stopped));
       else if (result?.subtype === 'error_max_budget_usd') reject(new Error(`已达到本次费用上限（$${budget}），没有生成结果。`));
       else if (!result || result.is_error || code !== 0) reject(new Error(`Claude Code 执行失败：${result?.result || errors.trim() || `退出码 ${code}`}`));

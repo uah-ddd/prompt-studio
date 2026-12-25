@@ -29,28 +29,54 @@ function matches(text, ...patterns) {
   return unique(patterns.flatMap((pattern) => [...text.matchAll(pattern)].map((match) => match[1])));
 }
 
+// 读取从 index 处括号开始的参数表，压缩为一行；过长或不完整时省略。
+function parameters(text, index) {
+  let depth = 0;
+  for (let end = index; end < Math.min(text.length, index + 600); end += 1) {
+    if ('([{'.includes(text[end])) depth += 1;
+    else if (')]}'.includes(text[end]) && !--depth) {
+      const value = text.slice(index, end + 1).replace(/\s*(#|\/\/)[^\n]*/g, '').replace(/\s+/g, ' ').replace(/\( /, '(').replace(/,? \)$/, ')');
+      return { value: value.length > 110 ? '(…)' : value, end: end + 1 };
+    }
+  }
+  return { value: '(…)', end: index };
+}
+
 // 类附带公开方法：只有类名不足以判断能否复用。
 function pythonSymbols(text) {
   const symbols = [];
   let current = null;
-  for (const line of text.split(/\r?\n/)) {
+  let offset = 0;
+  for (const line of text.split('\n')) {
     const top = line.match(/^(?:async\s+)?(def|class)\s+([A-Za-z]\w*)/);
-    if (top) { current = { name: top[2], methods: [], isClass: top[1] === 'class' }; symbols.push(current); continue; }
-    if (/^[^\s#)]/.test(line)) current = null;
-    const method = current?.isClass && line.match(/^(?: {4}|\t)(?:async\s+)?def\s+([A-Za-z]\w*)/);
-    if (method && !current.methods.includes(method[1])) current.methods.push(method[1]);
+    if (top) {
+      const open = text.indexOf('(', offset + top[0].length - 1);
+      const call = top[1] === 'def' ? parameters(text, open) : null;
+      const returns = call && text.slice(call.end, call.end + 60).match(/^\s*(->\s*[^:\n]+)/)?.[1].trim();
+      current = { name: `${top[2]}${call?.value ?? ''}${returns ? ` ${returns}` : ''}`, methods: [], isClass: top[1] === 'class' };
+      symbols.push(current);
+    } else {
+      if (/^[^\s#)]/.test(line)) current = null;
+      const method = current?.isClass && line.match(/^(?: {4}|\t)(?:async\s+)?def\s+([A-Za-z]\w*)/);
+      if (method && !current.methods.includes(method[1])) current.methods.push(method[1]);
+    }
+    offset += line.length + 1;
   }
   return symbols.map(({ name, methods }) => methods.length ? `${name}（${methods.slice(0, 8).join('、')}${methods.length > 8 ? '…' : ''}）` : name);
 }
 
 export function exportedSymbols(path, text) {
   if (/\.(jsx?|mjs|cjs|tsx?|vue|svelte)$/i.test(path)) {
-    const named = matches(text, /^\s*export\s+(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|interface|type|enum)\s+([A-Za-z_$][\w$]*)/gm, /^\s*(?:module\.)?exports\.([A-Za-z_$][\w$]*)\s*=/gm);
+    const named = [...text.matchAll(/^\s*export\s+(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(function\*?|class|const|let|var|interface|type|enum)\s+([A-Za-z_$][\w$]*)/gm)].map((match) => {
+      const rest = match.index + match[0].length;
+      const lead = match[1].startsWith('function') ? text.slice(rest).match(/^\s*(?:<[^>(]*>)?\s*(?=\()/) : text.slice(rest, rest + 200).match(/^\s*=\s*(?:async\s*)?(?=\([^\n]*=>)/);
+      return `${match[2]}${lead ? parameters(text, rest + lead[0].length).value : ''}`;
+    });
     const lists = [...text.matchAll(/^\s*export\s+(?:type\s+)?\{([^}]*)\}/gm)].flatMap((match) => match[1].split(',').map((item) => item.trim().split(/\s+as\s+/).at(-1).replace(/^type\s+/, ''))).filter((name) => /^[\w$]+$/.test(name));
-    return unique([...named, ...lists]);
+    return unique([...named, ...matches(text, /^\s*(?:module\.)?exports\.([A-Za-z_$][\w$]*)\s*=/gm), ...lists]);
   }
   if (/\.py$/i.test(path)) return pythonSymbols(text);
-  if (/\.go$/i.test(path)) return matches(text, /^func\s+(?:\([^)]*\)\s*)?([A-Z]\w*)/gm, /^type\s+([A-Z]\w*)/gm);
+  if (/\.go$/i.test(path)) return unique([...[...text.matchAll(/^func\s+(?:\([^)]*\)\s*)?([A-Z]\w*)(?=\()/gm)].map((match) => `${match[1]}${parameters(text, match.index + match[0].length).value}`), ...matches(text, /^type\s+([A-Z]\w*)/gm)]);
   if (/\.rs$/i.test(path)) return matches(text, /^\s*pub\s+(?:async\s+)?(?:fn|struct|enum|trait|type)\s+(\w+)/gm);
   if (/\.kt$/i.test(path)) return matches(text, /^(?:(?:public|data|sealed|abstract|open)\s+)*(?:class|interface|object|fun)\s+(\w+)/gm);
   if (/\.(java|cs|php|swift)$/i.test(path)) return matches(text, /^\s*(?:public|open)\s+(?:(?:static|final|abstract|sealed|partial)\s+)*(?:class|interface|enum|record|struct|func)\s+(\w+)/gm);
@@ -211,13 +237,6 @@ function projectFacts(files) {
 }
 
 // 只列目录与文件数，避免靠后的核心目录因行数限制被截掉；文件清单由模块文档提供。
-export function treeText(files, maxLines = 50) {
-  const counts = new Map();
-  for (const { path } of files) counts.set(dir(path), (counts.get(dir(path)) ?? 0) + 1);
-  const folders = [...counts].filter(([folder]) => folder.split('/').length <= 3).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([folder, count]) => `${folder ? `${folder}/` : '（根目录）'} ${count} 个文件`);
-  return folders.length > maxLines ? [...folders.slice(0, maxLines), `… 另有 ${folders.length - maxLines} 个目录`].join('\n') : folders.join('\n');
-}
-
 const listing = (items, size, empty = '未识别') => items.length ? `${items.slice(0, size).join('、')}${items.length > size ? ` 等 ${items.length} 项` : ''}` : empty;
 
 export function analyzeProject(name, inputFiles, truncated = false) {
@@ -251,16 +270,23 @@ export function analyzeProject(name, inputFiles, truncated = false) {
     const implementations = foundation ? module.files.filter((file) => file !== foundation && !/^(index|main|mod|__init__)$/.test(stem(file)) && imports.get(file).local.includes(foundation)) : [];
     if (implementations.length >= 2) module.extension = { base: foundation, implementations };
   }
+  // 接口按被调用方提到的次数排序，篇幅有限时优先保留最常用的。
+  const textOf = new Map(code.map((file) => [file.path, file.text ?? '']));
+  for (const module of modules) {
+    const callers = modules.filter((item) => item.dependsOn.includes(module.path)).flatMap((item) => item.files).map((file) => new Set(textOf.get(file).match(/[A-Za-z_$][\w$]*/g)));
+    const uses = new Map(module.symbols.map((symbol) => { const name = symbol.match(/^[\w$]+/)[0]; return [symbol, callers.filter((words) => words.has(name)).length]; }));
+    module.symbols.sort((x, y) => uses.get(y) - uses.get(x));
+  }
   const total = modules.length;
   const weight = (module) => module.usedBy.length * 3 + module.dependsOn.length * 2 + Math.min(module.symbols.length, 10);
   modules = modules.sort((a, b) => weight(b) - weight(a) || (a.path < b.path ? -1 : 1)).slice(0, MAX_MODULES);
-  return { name, rootFiles: files.filter((file) => !file.path.includes('/')).map((file) => file.path), fileCount: files.length, moduleCount: total, truncated, modules, tree: treeText(files), ...projectFacts(files) };
+  return { name, rootFiles: files.filter((file) => !file.path.includes('/')).map((file) => file.path), fileCount: files.length, moduleCount: total, truncated, modules, ...projectFacts(files) };
 }
 
 const strings = z.array(z.string());
 // 仅保存分析结果，不保存源代码正文。
 export const analysisSchema = z.object({
-  name: z.string(), root: z.string().optional(), insights: claudeInsights.optional(), rootFiles: strings, fileCount: z.number(), moduleCount: z.number(), truncated: z.boolean(), tree: z.string(), stack: strings, commands: strings, guides: strings, documents: strings, gaps: z.array(z.object({ file: z.string(), section: z.string(), text: z.string() })), summary: z.string(),
+  name: z.string(), root: z.string().optional(), insights: claudeInsights.optional(), rootFiles: strings, fileCount: z.number(), moduleCount: z.number(), truncated: z.boolean(), stack: strings, commands: strings, guides: strings, documents: strings, gaps: z.array(z.object({ file: z.string(), section: z.string(), text: z.string() })), summary: z.string(),
   modules: z.array(z.object({ path: z.string(), files: strings, symbols: strings, summary: z.string(), external: strings, dependsOn: strings, usedBy: strings, tests: strings, extension: z.object({ base: z.string(), implementations: strings }).optional() })),
 });
 
@@ -269,27 +295,33 @@ export const moduleKey = (path) => `project:module:${path}`;
 
 export function projectDocumentsFor(analysis) {
   const reference = (section, references) => ({ project: analysis.name, references, section });
-  const usage = analysis.insights ? '依赖关系来自本地静态扫描，说明与约束由 Claude Code 阅读代码后整理。开发时以当前代码为准。' : '由本地扫描整理，依赖关系来自静态导入语句。开发时以当前代码为准。';
-  const insightOf = (module) => analysis.insights && Object.hasOwn(analysis.insights.modules, module.path) ? analysis.insights.modules[module.path] : null;
-  const describe = (module) => insightOf(module)?.responsibility || module.summary;
-  const bullets = (title, items) => items?.length ? `${title}：\n${items.map((item) => `- ${item}`).join('\n')}` : '';
+  const usage = '由项目扫描整理，开发时以当前代码为准。';
+  const describe = (module) => analysis.insights && Object.hasOwn(analysis.insights.modules, module.path) ? analysis.insights.modules[module.path] : module.summary;
+  const summary = analysis.insights?.summary || analysis.summary;
   const overview = {
-    key: overviewKey, kind: 'knowledge', title: `${analysis.name} · 项目概览`, description: `${analysis.moduleCount} 个模块 · ${analysis.fileCount} 个文件`,
-    document: reference('项目概览', unique([...analysis.guides, 'README.md', 'package.json', 'go.mod', 'pyproject.toml', 'Cargo.toml', ...analysis.documents].filter((path) => analysis.rootFiles.includes(path) || analysis.documents.includes(path)))),
+    key: overviewKey, kind: 'knowledge', title: `${analysis.name} · 项目概览`, description: summary || `${analysis.moduleCount} 个模块 · ${analysis.fileCount} 个文件`,
+    document: reference('项目概览', unique([...analysis.guides, 'README.md', 'package.json', 'go.mod', 'pyproject.toml', 'Cargo.toml'].filter((path) => analysis.rootFiles.includes(path)))),
     content: plain([
-      `项目名称：${analysis.name}`, (analysis.insights?.summary || analysis.summary) && `项目简介：${analysis.insights?.summary || analysis.summary}`, `技术栈：${listing(analysis.stack, 20)}`, `可用命令：${listing(analysis.commands, 14)}`,
-      analysis.guides.length && `协作约定文件：${analysis.guides.join('、')}`, analysis.documents.length && `项目文档：${listing(analysis.documents, 10)}`,
-      `主要模块：\n${analysis.modules.slice(0, 30).map((module) => `- ${module.path}${describe(module) ? `：${clip(describe(module), 90)}` : ''}`).join('\n')}${analysis.modules.length > 30 ? `\n… 另有 ${analysis.moduleCount - 30} 个模块` : ''}`,
-      `目录结构${analysis.truncated ? '（文件过多，仅扫描了一部分）' : ''}：\n${analysis.tree}`,
+      `项目名称：${analysis.name}`, summary && `项目简介：${summary}`, analysis.stack.length && `技术栈：${listing(analysis.stack, 12)}`, analysis.commands.length && `可用命令：${listing(analysis.commands, 8)}`,
+      analysis.guides.length && `协作约定文件：${analysis.guides.join('、')}`, `主要模块：${listing(analysis.modules.map((module) => module.path), 20)}`,
     ].filter(Boolean).join('\n')), usage, variables: {}, source: '',
   };
   return [overview, ...analysis.modules.map((module) => ({
     key: moduleKey(module.path), kind: 'knowledge', title: module.path === '.' ? '根目录' : module.path, description: describe(module) || `${module.symbols.length} 个导出 · 被 ${module.usedBy.length} 个模块使用`,
     document: reference('模块文档', module.files.slice(0, 20)),
     content: plain([
-      `模块位置：${module.path}`, describe(module) && `模块说明：${describe(module)}`, module.files.length > 1 && `包含文件：${listing(module.files, 12)}`, insightOf(module)?.interfaces.length ? bullets('主要接口', insightOf(module).interfaces) : module.symbols.length && `对外接口：${listing(module.symbols, 20)}`,
-      module.dependsOn.length && `依赖的项目模块：${listing(module.dependsOn, 12)}`, module.usedBy.length && `被以下模块使用：${listing(module.usedBy, 12)}`, module.external.length && `外部依赖：${listing(module.external, 12)}`, `相关测试：${listing(module.tests, 8, '未发现直接引用该模块的测试')}`,
-      bullets('修改时需保持的约束', insightOf(module)?.rules), insightOf(module)?.extension && `扩展位置：${insightOf(module).extension}`,
+      `模块位置：${module.path}`, describe(module) && `模块说明：${describe(module)}`, module.files.length > 1 && `包含文件：${listing(module.files.map(base), 12)}`,
+      module.symbols.length && `对外接口：\n${module.symbols.slice(0, 12).map((symbol) => `- ${symbol}`).join('\n')}${module.symbols.length > 12 ? `\n- 另有 ${module.symbols.length - 12} 项` : ''}`,
+      module.dependsOn.length && `依赖：${listing(module.dependsOn, 8)}`, module.usedBy.length && `被使用：${listing(module.usedBy, 8)}`, module.tests.length && `相关测试：${listing(module.tests, 5)}`,
     ].filter(Boolean).join('\n')), usage, variables: {}, source: '',
   }))];
+}
+
+// 「参考」模块只需要位置、说明和最常用的几个接口。
+export function briefDocument(content) {
+  const lines = content.split('\n');
+  if (!lines[0].startsWith('模块位置：')) return content;
+  const start = lines.findIndex((line) => line.startsWith('对外接口：'));
+  const symbols = start < 0 ? [] : lines.slice(start + 1).filter((line) => line.startsWith('- ')).slice(0, 4);
+  return [...lines.filter((line) => /^模块(位置|说明)：/.test(line)), ...(symbols.length ? ['主要接口：', ...symbols] : [])].join('\n');
 }

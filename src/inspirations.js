@@ -15,11 +15,10 @@ export function relatedModules(text, modules, limit = 4) {
   return modules.map((module) => [module, score(module)]).filter(([, value]) => value).sort((a, b) => b[1] - a[1]).slice(0, limit).map(([module]) => module);
 }
 
-// 有 Claude Code 分析结果时优先使用，否则使用本地规则。
-// 本地灵感只来自可核对的依据：项目自己记录的缺口、已有扩展点、外部访问和用户选中的模块。
+// 灵感只来自可核对的依据：项目自己记录的缺口、已有扩展点、外部访问和用户选中的模块。
 // 依赖数量本身不能说明需要新模块，因此不据此提出建议。
 export function getInspirations(analysis, chosenKeys = []) {
-  const { modules, gaps, insights } = analysis;
+  const { modules, gaps } = analysis;
   const ideas = [];
   const add = (id, title, reason, name, goal, relations) => ideas.push({ id, title, reason, patch: { name, goal }, relations });
   const chosen = modules.filter((module) => chosenKeys.includes(moduleKey(module.path)));
@@ -27,13 +26,11 @@ export function getInspirations(analysis, chosenKeys = []) {
     const [first, second] = chosen;
     add(`bridge:${first.path}:${second.path}`, `连接 ${short(first.path)} 与 ${short(second.path)}`, '你选中了这两个模块，它们之间没有直接依赖。请先确认业务上确实需要连接。', `${short(first.path)}-${short(second.path)}-bridge`, `在 ${first.path} 与 ${second.path} 之间建立中间模块，接收前者的结果，完成转换与校验后交给后者，两侧模块不直接相互依赖。`, { [moduleKey(first.path)]: 'upstream', [moduleKey(second.path)]: 'downstream' });
   }
-  if (insights?.ideas.length) {
-    for (const [index, { title, reason, relations, evidence, name, goal, inputs, outputs }] of insights.ideas.entries()) ideas.push({ id: `claude:${index}`, title, reason, evidence, patch: { name, goal, inputs, outputs }, relations: { [overviewKey]: 'reference', ...Object.fromEntries(Object.entries(relations).map(([path, relation]) => [moduleKey(path), relation])) } });
-    return ideas;
-  }
-  for (const gap of gaps) add(`gap:${gap.text}`, gap.text, `项目在 ${gap.file} 的「${gap.section}」中记录了这一点。`, '', `解决项目记录的问题：${gap.text}`, { [overviewKey]: 'reference', ...Object.fromEntries(relatedModules(gap.text, modules, 2).map((module) => [moduleKey(module.path), 'reference'])) });
+  // 能定位到模块时只加入这些模块，否则用项目概览提供基本背景。
+  const related = (text) => { const found = relatedModules(text, modules, 2); return found.length ? Object.fromEntries(found.map((module) => [moduleKey(module.path), 'reference'])) : { [overviewKey]: 'reference' }; };
+  for (const gap of gaps) add(`gap:${gap.text}`, gap.text, `项目在 ${gap.file} 的「${gap.section}」中记录了这一点。`, '', `解决项目记录的问题：${gap.text}`, related(gap.text));
   for (const module of chosen.length ? chosen : modules) {
-    if (module.extension) add(`extend:${module.path}`, `为 ${short(module.path)} 增加一种实现`, `${module.extension.implementations.map(short).join('、')} 都基于 ${short(module.extension.base)}，这里已有扩展方式。`, `${module.path}/…`, `在 ${module.path} 中参照 ${module.extension.implementations.join('、')}，按 ${module.extension.base} 的约定增加一种新实现：（填写你需要的能力）。`, { [overviewKey]: 'reference', [moduleKey(module.path)]: 'modify' });
+    if (module.extension) add(`extend:${module.path}`, `为 ${short(module.path)} 增加一种实现`, `${module.extension.implementations.map(short).join('、')} 都基于 ${short(module.extension.base)}，这里已有扩展方式。`, `${module.path}/…`, `在 ${module.path} 中参照 ${module.extension.implementations.join('、')}，按 ${module.extension.base} 的约定增加一种新实现：（填写你需要的能力）。`, { [moduleKey(module.path)]: 'modify' });
     const remote = module.external.find((name) => REMOTE.test(name));
     if (remote) add(`gateway:${module.path}`, `检查 ${short(module.path)} 的外部访问`, `它使用 ${remote} 访问外部服务或数据。`, `${short(module.path)}-gateway`, `检查 ${module.path} 通过 ${remote} 进行的访问，将超时、错误转换和日志集中到访问网关，并允许测试时替换实现。已有相应处理时说明现状，不重复建设。`, { [moduleKey(module.path)]: 'modify' });
   }

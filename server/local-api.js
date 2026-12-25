@@ -1,12 +1,10 @@
-import { existsSync } from 'node:fs';
-import { resolve, sep } from 'node:path';
+import { tmpdir } from 'node:os';
 import { analyzeProject } from '../src/project-scan.js';
-import { acceptClaudeResult, analysisPrompt, claudeJsonSchema } from '../src/claude-analysis.js';
+import { acceptClaudeResult, claudeJsonSchema, claudePrompt, requestSchema } from '../src/claude-analysis.js';
 import { claudeVersion, findClaude, runClaude } from './claude-cli.js';
 import { projectRoot, scanDirectory } from './scan-directory.js';
 
-const MAX_BODY = 100_000;
-export const BUDGET_USD = 5;
+const MAX_BODY = 400_000;
 
 // 本接口可以读取本机目录，只接受本页面发出的请求：Host 防止 DNS 重绑定，Origin 防止其他网页调用。
 export function isLocalRequest({ method, headers }) {
@@ -33,33 +31,27 @@ export function createLocalApi() {
     try {
       if (request.method === 'GET' && path === '/api/local/status') {
         const executable = findClaude();
-        return send(200, { claude: executable ? await claudeVersion(executable) : null, budget: BUDGET_USD });
+        return send(200, { claude: executable ? await claudeVersion(executable) : null });
       }
       if (request.method !== 'POST' || !['/api/local/scan', '/api/local/claude'].includes(path)) return send(404, { error: '接口不存在。' });
       const body = await readBody(request);
-      const root = await projectRoot(body.path);
-      const { name, files, truncated } = await scanDirectory(root);
-      const analysis = { ...analyzeProject(name, files, truncated), root };
-      if (path === '/api/local/scan') return send(200, { analysis });
-
+      if (path === '/api/local/scan') {
+        const root = await projectRoot(body.path);
+        const { name, files, truncated } = await scanDirectory(root);
+        return send(200, { analysis: { ...analyzeProject(name, files, truncated), root } });
+      }
+      const parsed = requestSchema.safeParse(body);
+      if (!parsed.success) return send(400, { error: parsed.error.issues[0].message });
       const executable = findClaude();
       if (!executable) return send(400, { error: '没有找到 Claude Code CLI。请先安装并登录，或用 CLAUDE_CLI_PATH 指定位置。' });
-      if (busy) return send(409, { error: '已有一项 Claude Code 分析正在运行。' });
+      if (busy) return send(409, { error: '上一项请求仍在进行。' });
       busy = true;
       const controller = new AbortController();
       response.on('close', () => { if (!response.writableEnded) controller.abort(); });
-      response.setHeader('content-type', 'application/x-ndjson; charset=utf-8');
-      const write = (value) => { if (!response.destroyed) response.write(`${JSON.stringify(value)}\n`); };
       try {
-        const goal = typeof body.goal === 'string' ? body.goal.trim().slice(0, 4000) : '';
-        write({ type: 'progress', tool: 'start', target: '' });
-        const { output, cost } = await runClaude({ executable, cwd: root, prompt: analysisPrompt(analysis, goal), schema: claudeJsonSchema(), budget: BUDGET_USD, signal: controller.signal, onProgress: ({ tool, target }) => write({ type: 'progress', tool, target: target.startsWith(root) ? target.slice(root.length + 1) : target }) });
-        const inside = (file) => { const full = resolve(root, file); return full.startsWith(`${root}${sep}`) && existsSync(full); };
-        const { insights, dropped } = acceptClaudeResult(analysis, output, { goal, cost, fileExists: inside });
-        write({ type: 'result', analysis: { ...analysis, insights }, dropped });
-      } catch (error) { write({ type: 'error', error: error.message }); }
-      finally { busy = false; }
-      return response.end();
+        const { output, cost } = await runClaude({ executable, cwd: tmpdir(), prompt: claudePrompt(parsed.data), schema: claudeJsonSchema(parsed.data.task), signal: controller.signal });
+        return send(200, { ...acceptClaudeResult(parsed.data, output), cost });
+      } finally { busy = false; }
     } catch (error) { return send(400, { error: error.message }); }
   };
 }

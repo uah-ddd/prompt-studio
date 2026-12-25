@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeProject, analysisSchema, projectDocumentsFor, exportedSymbols, moduleKey } from '../src/project-scan.js';
+import { analyzeProject, briefDocument, analysisSchema, projectDocumentsFor, exportedSymbols, moduleKey } from '../src/project-scan.js';
 import { getInspirations, relatedModules } from '../src/inspirations.js';
 import { buildMetaPrompt, emptyBrief, promptStyles } from '../src/meta-prompt.js';
 import { initialWorkspace, parseWorkspace } from '../src/model.js';
@@ -21,7 +21,7 @@ const find = (analysis, path) => analysis.modules.find((module) => module.path =
 test('识别模块、接口、依赖方向、测试与命令', () => {
   const analysis = analyzeProject('shop', shop);
   assert.deepEqual(analysis.modules.map((module) => module.path).sort(), ['src/orders', 'src/payment', 'src/shared', 'src/users.ts']);
-  assert.deepEqual(find(analysis, 'src/orders').symbols, ['createOrder', 'findOrder', 'Order']);
+  assert.deepEqual(find(analysis, 'src/orders').symbols, ['createOrder()', 'findOrder', 'Order']);
   assert.equal(find(analysis, 'src/orders').summary, '订单创建与查询');
   assert.deepEqual(find(analysis, 'src/orders').tests, ['tests/orders.test.ts']);
   assert.deepEqual(find(analysis, 'src/shared').usedBy.sort(), ['src/orders', 'src/payment', 'src/users.ts']);
@@ -34,15 +34,25 @@ test('识别模块、接口、依赖方向、测试与命令', () => {
 test('Python、Go 与 Java 的项目内依赖', () => {
   const python = analyzeProject('py', [file('app/services/billing.py', '"""计费"""\nfrom app.models import user\nfrom . import tax\ndef charge(): pass\ndef _hidden(): pass'), file('app/services/tax.py', 'def rate(): pass'), file('app/models/__init__.py', ''), file('app/models/user.py', 'class User: pass')]);
   assert.deepEqual(find(python, 'app/services/billing.py').dependsOn.sort(), ['app/models', 'app/services/tax.py']);
-  assert.deepEqual(find(python, 'app/services/billing.py').symbols, ['charge']);
-  assert.deepEqual(exportedSymbols('a.py', 'class A:\n    x = 1\n    def run(self): pass\n    def _no(self): pass\n\ndef b(): pass'), ['A（run）', 'b']);
+  assert.deepEqual(find(python, 'app/services/billing.py').symbols, ['charge()']);
+  assert.deepEqual(exportedSymbols('a.py', 'class A:\n    x = 1\n    def run(self): pass\n    def _no(self): pass\n\ndef b(): pass'), ['A（run）', 'b()']);
   const go = analyzeProject('go', [file('go.mod', 'module example.com/x\n\ngo 1.23\n'), file('cmd/api/main.go', 'package main\nimport (\n\t"net/http"\n\t"example.com/x/internal/store"\n)'), file('internal/store/store.go', 'package store\nfunc (s *Store) Get() {}\nfunc hidden() {}')]);
   assert.deepEqual(find(go, 'cmd/api').dependsOn, ['internal/store']);
-  assert.deepEqual(find(go, 'internal/store').symbols, ['Get']);
+  assert.deepEqual(find(go, 'internal/store').symbols, ['Get()']);
   const java = analyzeProject('java', [file('src/main/java/com/x/order/Order.java', 'import com.x.pay.Pay;\npublic class Order {}'), file('src/main/java/com/x/pay/Pay.java', 'public final class Pay {}')]);
   assert.equal(java.modules.length, 2);
   assert.equal(java.modules.flatMap((module) => module.dependsOn).length, 1);
   assert.deepEqual(exportedSymbols('a.rs', 'pub fn run() {}\nfn no() {}'), ['run']);
+});
+test('接口保留签名，常用接口优先，参考模块只写入简介', () => {
+  assert.deepEqual(exportedSymbols('a.ts', 'export async function load(\n  id: string, // 编号\n  options = { a: 1 },\n) {}\nexport const pick = (x) => x;\nexport const LIMIT = (1 + 2);'), ['load(id: string, options = { a: 1 })', 'pick(x)', 'LIMIT']);
+  assert.deepEqual(exportedSymbols('a.py', 'def run(\n    a: int,\n    *, b=1,\n) -> str:\n    pass\n'), ['run(a: int, *, b=1) -> str']);
+  const analysis = analyzeProject('p', [file('src/lib.js', Array.from({ length: 8 }, (_, index) => `export function f${index}() {}`).join('\n')), file('src/a.js', "import { f7 } from './lib.js';\nf7();")]);
+  assert.equal(find(analysis, 'src/lib.js').symbols[0], 'f7()');
+  const content = projectDocumentsFor(analysis).find((item) => item.title === 'src/lib.js').content;
+  assert.equal(briefDocument(content).match(/^- /gm).length, 4);
+  assert.ok(!briefDocument(content).includes('被使用'));
+  assert.equal(briefDocument('手写内容'), '手写内容');
 });
 test('扫描文字不会变成变量，灵感基于实际依赖', () => {
   const analysis = analyzeProject('shop', shop);

@@ -8,7 +8,8 @@ import { ProjectConnect } from './ProjectConnect.jsx';
 import { briefOf, nodeKey } from './meta-prompt.js';
 import { addItems, applyIdea, itemsOf, relationOf, removeItem, syncDocuments } from './prompt-items.js';
 import { projectDocumentsFor } from './project-scan.js';
-import { useProject } from './use-project.jsx';
+import { serviceStatus } from './local-service.js';
+import { sameProject, useProject } from './use-project.jsx';
 import { useWorkspace } from './use-workspace.js';
 
 function download(filename, content) {
@@ -27,12 +28,13 @@ export default function Studio() {
   const fail = (message) => setToast({ message, error: true });
   const { workspace, update, undo, redo, canUndo, canRedo, endGroup, saveError, recoveries, removeRecovery } = useWorkspace(fail);
   const source = useProject({ onError: fail, onReady: (analysis, previous) => {
-    const same = previous?.name === analysis.name && (!previous.root || !analysis.root || previous.root === analysis.root);
-    if (itemsOf(workspace).length) update((current) => syncDocuments(current, previous ? projectDocumentsFor(previous) : [], projectDocumentsFor(analysis), !previous || same));
+    if (itemsOf(workspace).length) update((current) => syncDocuments(current, previous ? projectDocumentsFor(previous) : [], projectDocumentsFor(analysis), !previous || sameProject(previous, analysis)));
     setConnecting(false);
-    setToast({ message: `已读取「${analysis.name}」，共 ${analysis.moduleCount} 个模块` });
+    setToast({ message: analysis.insights && !previous?.insights ? '模块说明已生成' : `已读取「${analysis.name}」，共 ${analysis.moduleCount} 个模块` });
   } });
   const { project, documents } = source;
+  const [service, setService] = useState(null);
+  useEffect(() => { serviceStatus().then(setService); }, []);
   const brief = briefOf(workspace);
 
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(null), 3500); return () => clearTimeout(timer); }, [toast]);
@@ -58,16 +60,16 @@ export default function Studio() {
   return <div className={`studio ${dragging ? 'is-dragging' : ''}`} onBlurCapture={endGroup}>
     <header className="bar">
       <a className="brand" href="./" aria-label="Prompt Studio"><Workflow size={19} /><span>Prompt Studio</span></a>
-      {project && <button className="project" onClick={() => setConnecting(true)} aria-label="更换或重新分析项目"><strong>{project.name}</strong><span>{project.moduleCount} 个模块{project.insights ? ' · 已深入分析' : ''}</span><FolderSync size={16} /></button>}
+      {project && <button className="project" onClick={() => setConnecting(true)} aria-label="更换或重新扫描项目"><strong>{project.name}</strong><span>{project.moduleCount} 个模块</span><FolderSync size={16} /></button>}
       <div className="bar-end">{saveError && <span className="save-error" role="alert">{saveError}</span>}<button className="icon" aria-label="撤销" title="撤销 Ctrl+Z" disabled={!canUndo} onClick={undo}><Undo2 size={17} /></button><button className="icon" aria-label="重做" title="重做 Ctrl+Shift+Z" disabled={!canRedo} onClick={redo}><Redo2 size={17} /></button><a className="flow-link" href="?view=flow" title="编辑变量、词条和自定义模块">流程编辑器</a></div>
     </header>
     {recoveries.map((item) => <div className="recovery" key={item.name} role="region" aria-label="数据恢复提示"><AlertTriangle size={16} /><span>上次的内容无法读取，{item.original ? '原始数据仍在原位置，自动保存已暂停。' : '原始数据已保留为备份。'}</span><button className="btn small" onClick={() => download(`${item.name}.txt`, item.raw)}>下载原始数据</button>{!item.original && <button className="btn small" onClick={() => removeRecovery(item.name)}>删除备份</button>}</div>)}
     <nav className="pane-switch" aria-label="切换区域"><button aria-pressed={pane === 'graph'} onClick={() => setPane('graph')}>知识图谱</button><button aria-pressed={pane === 'prompt'} onClick={() => setPane('prompt')}>提示词{selected.size > 0 && <b>{selected.size}</b>}</button></nav>
     <main className="panes" data-pane={pane}>
-      <section className="pane graph-pane" aria-label="知识图谱">{project ? <KnowledgeGraph project={project} documents={documents} selected={selected} onAdd={add} onDrag={setDragging} /> : <div className="welcome"><span className="welcome-icon"><Network size={26} /></span><h1>先让 AI 读懂你的项目</h1><p>连接一个本地项目，生成模块与依赖的知识图谱。</p><ProjectConnect source={source} goal={brief.goal} /></div>}</section>
-      <section className="pane prompt-pane" aria-label="提示词工作区"><PromptWorkspace workspace={workspace} project={project} dragging={dragging} onDrag={setDragging} onAdd={add} onRemove={(id) => update((current) => removeItem(current, id))} onIdea={(idea) => update((current) => applyIdea(current, documents, idea))} onBrief={(patch) => update((current) => ({ ...current, brief: { ...briefOf(current), ...patch } }), `brief:${Object.keys(patch)[0]}`)} onDownload={(text) => download(`${brief.name.trim().replace(/[\\/:*?"<>|]/g, '-') || 'module'}.prompt.md`, text)} /></section>
+      <section className="pane graph-pane" aria-label="知识图谱">{project ? <KnowledgeGraph project={project} documents={documents} selected={selected} claude={service?.claude} task={source.task} onDescribe={source.describe} onCancel={source.cancel} onAdd={add} onDrag={setDragging} /> : <div className="welcome"><span className="welcome-icon"><Network size={26} /></span><h1>先让 AI 读懂你的项目</h1><p>连接一个本地项目，生成模块与依赖的知识图谱。</p><ProjectConnect source={source} service={service} /></div>}</section>
+      <section className="pane prompt-pane" aria-label="提示词工作区"><PromptWorkspace workspace={workspace} project={project} claude={service?.claude} task={source.task} onSelect={source.select} onCancel={source.cancel} onAddAll={(relations) => update((current) => addItems(current, documents, relations))} dragging={dragging} onDrag={setDragging} onAdd={add} onRemove={(id) => update((current) => removeItem(current, id))} onIdea={(idea) => update((current) => applyIdea(current, documents, idea))} onBrief={(patch) => update((current) => ({ ...current, brief: { ...briefOf(current), ...patch } }), `brief:${Object.keys(patch)[0]}`)} onDownload={(text) => download(`${brief.name.trim().replace(/[\\/:*?"<>|]/g, '-') || 'module'}.prompt.md`, text)} /></section>
     </main>
-    {connecting && project && <dialog ref={dialog} onClose={() => setConnecting(false)} aria-labelledby="connect-title"><header><h2 id="connect-title">更换或重新分析项目</h2><button className="icon" aria-label="关闭" onClick={() => dialog.current.close()}><X size={18} /></button></header><ProjectConnect source={source} goal={brief.goal} />{project.insights && <p className="hint">当前内容包含 Claude Code 的分析{project.insights.cost !== null ? `，费用约 $${project.insights.cost.toFixed(2)}` : ''}。快速扫描会替换这些结果。</p>}</dialog>}
+    {connecting && project && <dialog ref={dialog} onClose={() => setConnecting(false)} aria-labelledby="connect-title"><header><h2 id="connect-title">更换或重新扫描项目</h2><button className="icon" aria-label="关闭" onClick={() => dialog.current.close()}><X size={18} /></button></header><ProjectConnect source={source} service={service} /></dialog>}
     {source.picker}
     {toast && <div className={`toast ${toast.error ? 'error' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.error ? <AlertTriangle size={17} /> : <Check size={17} />}{toast.message}</div>}
   </div>;
